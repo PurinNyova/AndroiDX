@@ -42,5 +42,39 @@ namespace AMDaemonFake
         {
             return new AMDaemon.LazyCollection<U>(() => 0, i => default(U));
         }
+
+        // IL2CPP cannot construct generic methods that were never instantiated in IL. Make() uses
+        // MakeGenericMethod(...).Invoke(...) for LazyCollection<T>, so keep a direct call for every
+        // T the generated fake returns. There is no linker/stripping in this build: merely having
+        // this method is enough for IL2CPP to generate those instantiations.
+        private static void AotHints()
+        {
+            EmptyLazy<AMDaemon.AimeCampaignInfo>();
+            EmptyLazy<AMDaemon.AimeCampaignProgress>();
+            EmptyLazy<AMDaemon.AimeId>();
+            EmptyLazy<AMDaemon.AimePayDealResult>();
+            EmptyLazy<AMDaemon.AimePayDealSummary>();
+            EmptyLazy<AMDaemon.AimeUnit>();
+            EmptyLazy<AMDaemon.BitSet>();
+            EmptyLazy<AMDaemon.CanPort>();
+            EmptyLazy<AMDaemon.CanTarget>();
+            EmptyLazy<AMDaemon.CoinSlotCondition>();
+            EmptyLazy<AMDaemon.EMoneyBrand>();
+            EmptyLazy<AMDaemon.EMoneyReport>();
+            EmptyLazy<AMDaemon.EMoneyResult>();
+            EmptyLazy<AMDaemon.ErrorInfo>();
+            EmptyLazy<AMDaemon.ErrorTimesItem>();
+            EmptyLazy<AMDaemon.InputUnit>();
+            EmptyLazy<AMDaemon.JvsNode>();
+            EmptyLazy<AMDaemon.NetworkTestItem>();
+            EmptyLazy<AMDaemon.OptionImageInfo>();
+            EmptyLazy<AMDaemon.OutputUnit>();
+            EmptyLazy<AMDaemon.Player>();
+            EmptyLazy<AMDaemon.Resolution>();
+            EmptyLazy<AMDaemon.TimeHistogramItem>();
+            EmptyLazy<AMDaemon.UsbIONode>();
+            EmptyLazy<ushort>();
+            EmptyLazy<uint>();
+        }
     }
 }

@@ -11,20 +11,26 @@ param(
     [string]$Package = "$PSScriptRoot\..\..\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package",
     [string]$Out = "$PSScriptRoot\..\work\apk\maimai-port.apk",
     [string]$AppId = 'com.maimaiport.sdez',
-    [string]$Abi = 'armeabi-v7a'
+    [string]$Abi = 'armeabi-v7a',
+    [ValidateSet('mono', 'il2cpp')][string]$Backend = 'mono'  # il2cpp needs tools/build_il2cpp.ps1 first; no mods
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 $unity = (Resolve-Path -LiteralPath "$root\work\unity-android\`$INSTDIR`$_59_").Path
-$var = "$unity\Variations\mono\Release"
+$var = "$unity\Variations\$Backend\Release"
 $bt = "$root\work\android-sdk\build-tools\34.0.0"
 $jar = "$root\work\android-sdk\platforms\android-30\android.jar"   # API 30: All files access settings page
 $stage = "$root\work\apk\stage"
 $Package = (Resolve-Path $Package).Path
 if ($stage.StartsWith($Package, 'OrdinalIgnoreCase')) { throw 'staging must be outside the game folder' }
 
-foreach ($p in "$root\work\apk-data\Data\level0", "$root\work\patched-managed\Assembly-CSharp.dll",
-    "$root\src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll", "$root\work\out\$Abi\libcri_ware_unity.so") {
+$inputs = @("$root\work\apk-data\Data\level0", "$root\work\out\$Abi\libcri_ware_unity.so")
+if ($Backend -eq 'mono') {
+    $inputs += "$root\work\patched-managed\Assembly-CSharp.dll", "$root\src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll"
+} else {
+    $inputs += "$root\work\il2cpp-out\$Abi\libil2cpp.so", "$root\work\il2cpp-out\$Abi\data\Metadata\global-metadata.dat"
+}
+foreach ($p in $inputs) {
     if (-not (Test-Path -LiteralPath $p)) { throw "missing input: $p" }
 }
 
@@ -36,24 +42,34 @@ New-Item -ItemType Directory -Force "$data\Managed", "$stage\lib\$Abi", "$stage\
 Copy-Item "$root\work\apk-data\Data\*" $data -Recurse
 Copy-Item -LiteralPath "$unity\Data\unity default resources" "$data\unity default resources"
 
-# 2. Managed: game BCL/Unity DLLs (copied from the game, read-only), Unity's Android engine modules
-#    overriding the Windows ones, then our patched/fake assemblies on top.
-Copy-Item "$Package\Sinmai_Data\Managed\*.dll" "$data\Managed"
-Copy-Item "$unity\Variations\mono\Managed\*.dll" "$data\Managed" -Force
-Copy-Item "$root\work\patched-managed\*.dll" "$data\Managed" -Force
-Copy-Item "$root\src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll" "$data\Managed" -Force
-# System.Drawing: replace the stock GDI+ assembly with our managed stub. The stock one
-# needs libgdiplus.so, which Android does not have, and Color statics die at first use
-# (MelonLoader's logger). The game itself never uses System.Drawing.
-$sdStub = "$root\src\SDStub\bin\Release\net472\System.Drawing.dll"
-if (!(Test-Path $sdStub)) { throw "System.Drawing stub not built: $sdStub (dotnet build src\SDStub\System.Drawing.csproj -c Release)" }
-Copy-Item $sdStub "$data\Managed\System.Drawing.dll" -Force
-# Mono runtime config (machine.config etc.), taken from the game's own MonoBleedingEdge.
-Copy-Item "$Package\MonoBleedingEdge\etc" "$data\Managed\etc" -Recurse
+if ($Backend -eq 'mono') {
+    # 2. Managed: game BCL/Unity DLLs (copied from the game, read-only), Unity's Android engine modules
+    #    overriding the Windows ones, then our patched/fake assemblies on top.
+    Copy-Item "$Package\Sinmai_Data\Managed\*.dll" "$data\Managed"
+    Copy-Item "$unity\Variations\mono\Managed\*.dll" "$data\Managed" -Force
+    Copy-Item "$root\work\patched-managed\*.dll" "$data\Managed" -Force
+    Copy-Item "$root\src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll" "$data\Managed" -Force
+    # System.Drawing: replace the stock GDI+ assembly with our managed stub. The stock one
+    # needs libgdiplus.so, which Android does not have, and Color statics die at first use
+    # (MelonLoader's logger). The game itself never uses System.Drawing.
+    $sdStub = "$root\src\SDStub\bin\Release\net472\System.Drawing.dll"
+    if (!(Test-Path $sdStub)) { throw "System.Drawing stub not built: $sdStub (dotnet build src\SDStub\System.Drawing.csproj -c Release)" }
+    Copy-Item $sdStub "$data\Managed\System.Drawing.dll" -Force
+    # Mono runtime config (machine.config etc.), taken from the game's own MonoBleedingEdge.
+    Copy-Item "$Package\MonoBleedingEdge\etc" "$data\Managed\etc" -Recurse
+} else {
+    # 2. IL2CPP: no managed DLLs. The converter's data folder is the Managed folder
+    #    (Metadata/global-metadata.dat, BCL resources, mono etc config).
+    Copy-Item "$root\work\il2cpp-out\$Abi\data\*" "$data\Managed" -Recurse
+}
 
-# 3. Native libs: Unity player + Mono, then our shims (Unity loads P/Invoke libs as lib<name>.so).
+# 3. Native libs: Unity player (+ Mono for the mono backend), then our shims.
 Copy-Item "$var\Libs\$Abi\*.so" "$stage\lib\$Abi"
-Copy-Item "$var\MonoLibs\$Abi\*.so" "$stage\lib\$Abi"
+if ($Backend -eq 'mono') {
+    Copy-Item "$var\MonoLibs\$Abi\*.so" "$stage\lib\$Abi"
+} else {
+    Copy-Item "$root\work\il2cpp-out\$Abi\libil2cpp.so" "$stage\lib\$Abi"
+}
 Copy-Item "$root\work\out\$Abi\*.so" "$stage\lib\$Abi"
 
 # 4. Java: Unity classes.jar (already contains UnityPlayerActivity) + our data-folder launcher -> classes.dex
