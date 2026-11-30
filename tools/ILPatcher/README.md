@@ -53,8 +53,8 @@ dotnet build "D:\Games\maimai165\android-port\src\PortRuntime\PortRuntime.csproj
 dotnet build "D:\Games\maimai165\android-port\tools\ILPatcher\ILPatcher.csproj" -c Release
 ```
 
-`PortRuntime.csproj` defaults `MAIMAI_MANAGED_DIR` to this install; override with
-`-p:MAIMAI_MANAGED_DIR=<path>` for another one.
+`PortRuntime.csproj` defaults `GameManagedDir` to this install; override with
+`-p:GameManagedDir=<path>` for another one.
 
 ## Run
 

@@ -25,25 +25,122 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 | Saved records (backup) | ⏳ | ⏳ | |
 | IL2CPP ARM64 build | ⏳ | ⏳ | optional |
 
-## Pipeline (run from this directory; the game folder is only ever read)
+## Install with an agent
 
-```powershell
-$pkg = "<path to your game>\Package"
-$managed = "$pkg\<Game>_Data\Managed"
-uv run -q --with UnityPy python tools\retarget_data.py $pkg work\apk-data\Data          # main data -> Android target
-uv run -q --with UnityPy --with lz4 python tools\inject_gles3_shaders.py work\apk-data\Data  # DXBC -> GLES3 shaders
-uv run -q --with UnityPy --with lz4 python tools\retarget_bundles.py ...                # AssetBundles (see --help)
-dotnet build src\PortRuntime\PortRuntime.csproj -c Release
-dotnet build src\AMDaemonFake\AMDaemonFake.csproj -c Release                            # see its README
-dotnet build tools\ILPatcher -c Release
-tools\ILPatcher\bin\Release\net10.0\ILPatcher.exe $managed work\patched-managed src\PortRuntime\bin\Release\net472\PortRuntime.dll
-tools\ILPatcher\bin\Release\net10.0\ILPatcher.exe --verify work\patched-managed
-pwsh -File tools\build_native.ps1                                                       # shim .so files
-pwsh -File tools\assemble_apk.ps1 -Abi x86 -Out work\apk\port-x86.apk                   # aapt2/d8/zipalign/apksigner
-pwsh -File tools\push_boot_data.ps1                                                     # StreamingAssets subset -> device
+The build is a long chain of Windows tools, so the easiest route is to let an AI coding agent (Claude Code, OpenCode, Codex, Cursor and so on) work through the manual steps below for you. Clone the repo, open the agent in the repo folder, and paste this prompt with your paths filled in:
+
+```text
+Set up and build this repo by following the "Manual setup" section of README.md, step by step.
+- My game's Package folder is: <path to Package>. Treat it as READ-ONLY: never write to it, never run
+  anything inside it, and never copy the whole StreamingAssets folder (it is tens of GB).
+- Put every download, tool and build output under work/ or upstream/ in this repo (both are gitignored).
+- Target ABI: <armeabi-v7a for a real device | x86 for the MuMu emulator>. adb serial: <serial>.
+- Check free disk space before big downloads or copies. Ask me before installing anything system-wide.
+- Never commit game files, game DLLs, keys or APKs.
+- Stop and tell me exactly what failed if a step errors. Don't work around a verify step.
+- When the APK is installed and the data is pushed, tell me how to launch it.
 ```
 
-On the device, the game root is the app's external files folder, `Android/data/<package>/files/game`. That's where the ini file, `options/`, `<Game>_Data/StreamingAssets` and `Errorlog/` live.
+Have it stop before installing on a device if you want to look over the build first.
+
+## Manual setup
+
+Every command runs from the repo root in PowerShell 7 (`pwsh`). The game folder is only ever read. All outputs go under `work\`.
+
+### 1. What you need
+
+| Item | Notes |
+|---|---|
+| Windows 10/11 PC | the tooling is PowerShell + Windows binaries |
+| Your own game install | the `Package` folder (with `<Game>_Data`, `MonoBleedingEdge`, the ini file) |
+| Free disk space | ~10 GB for `work\` (tools, converted data, APKs); more if you push songs/movies |
+| [.NET SDK 10](https://dotnet.microsoft.com/download) | builds PortRuntime, the AMDaemon fake and ILPatcher |
+| [uv](https://docs.astral.sh/uv/) | runs the Python tools; no system Python needed |
+| [CMake](https://cmake.org/download/) 3.18+ and [7-Zip](https://www.7-zip.org/) (`7z` on `PATH`) | native build and APK packing |
+| A JDK 17+ | used by `sdkmanager`, `d8` and `apksigner` |
+| Android device | Android 8.0+ (API 26), OpenGL ES 3.0, USB debugging on. Or the MuMu emulator (x86) |
+
+### 2. Fetch the toolchain into `work\`
+
+1. **Unity 2018.4.7f1 Android player.** Download the Android support installer (`https://download.unity3d.com/download_unity/b9a993fd1334/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-2018.4.7f1.exe`, ~450 MB) and unpack it without installing:
+   ```powershell
+   7z x UnitySetup-Android-Support-for-Editor-2018.4.7f1.exe -owork\unity-android
+   ```
+   You should end up with `work\unity-android\$INSTDIR$_59_\Variations\mono\Release`.
+2. **Android SDK** in `work\android-sdk`. Unzip the [command-line tools](https://developer.android.com/studio#command-line-tools-only) to `work\android-sdk\cmdline-tools\latest`, then:
+   ```powershell
+   work\android-sdk\cmdline-tools\latest\bin\sdkmanager.bat --sdk_root=work\android-sdk "platform-tools" "build-tools;34.0.0" "platforms;android-28" "cmake;3.22.1"
+   ```
+3. **Android NDK r27c.** Unzip [`android-ndk-r27c-windows.zip`](https://developer.android.com/ndk/downloads) so that `work\android-ndk-r27c\build\cmake\android.toolchain.cmake` exists.
+4. **The upstream Linux re-host** (native CRI audio/HCA and QR shims). Clone the first repo in `THIRD_PARTY_NOTICES.md` into `upstream\<repo name>` and check out the commit listed there. `src/native/CMakeLists.txt` expects its `src/stubs` folder at that path.
+5. **Shader tools.** Put `dxbc2spv.exe`, `spirv-cross.exe` and `glslangValidator.exe` (plus their DLLs) in `work\tools`. `docs/shader-spike.md` lists the exact versions and how `dxbc2spv.exe` was built from vkd3d 1.12.
+
+### 3. Convert the game data
+
+```powershell
+$pkg = (Resolve-Path "<path to your game>\Package").Path
+$data = (Get-ChildItem $pkg -Directory -Filter *_Data).FullName      # the game's <Game>_Data folder
+uv run -q --with UnityPy python tools\retarget_data.py $pkg work\apk-data\Data
+uv run -q --with UnityPy --with lz4 python tools\inject_gles3_shaders.py work\apk-data\Data
+uv run -q --with lz4 python tools\retarget_bundles.py "$data\StreamingAssets\A000\AssetBundleImages" work\bundles\A000\AssetBundleImages
+```
+
+- `retarget_data.py` copies the main data files and switches them from Windows to Android.
+- `inject_gles3_shaders.py` adds OpenGL ES 3 versions of the shaders. It edits `work\apk-data\Data` in place and refuses to run twice; re-run `retarget_data.py` first if you need to redo it.
+- `retarget_bundles.py` makes Android copies of the ~13,000 asset bundles (Unity refuses Windows bundles on Android). It skips bundles that are already up to date.
+
+### 4. Build the managed side
+
+```powershell
+$managed = "$data\Managed"
+dotnet build src\SDStub\System.Drawing.csproj -c Release
+dotnet build src\AMDaemonFake\AMDaemonFake.csproj -c Release
+dotnet build src\PortRuntime\PortRuntime.csproj -c Release "-p:GameManagedDir=$managed"
+dotnet build tools\ILPatcher -c Release
+Remove-Item work\patched-managed -Recurse -Force -ErrorAction SilentlyContinue
+tools\ILPatcher\bin\Release\net10.0\ILPatcher.exe $managed work\patched-managed src\PortRuntime\bin\Release\net472\PortRuntime.dll
+tools\ILPatcher\bin\Release\net10.0\ILPatcher.exe --verify work\patched-managed
+```
+
+`--verify` must end with `OK: ... patches verified`. If it doesn't, your game build differs from the one these patches target; stop there and open an issue with the output.
+
+### 5. Build the native shims and the APK
+
+```powershell
+pwsh -File tools\build_native.ps1                                     # work\out\<abi>\lib*.so for all ABIs
+pwsh -File tools\assemble_apk.ps1 -Package $pkg -Abi armeabi-v7a -Out work\apk\dxroid-armv7.apk
+```
+
+Use `-Abi x86` for the MuMu emulator. The first run creates a debug signing key in `work\apk\`. The APK contains your own game files: keep it to your own devices and don't share it.
+
+### 6. Install and push data
+
+```powershell
+$adb = "work\android-sdk\platform-tools\adb.exe"
+& $adb devices                                                        # note your serial
+& $adb -s <serial> install -r work\apk\dxroid-armv7.apk
+pwsh -File tools\push_boot_data.ps1 -Package $pkg -Serial <serial>
+```
+
+`push_boot_data.ps1` copies the game's ini file, the tables, the converted bundles and the sound banks to the device. By default it skips movies and all songs but one; add `-Full` to push everything (that is tens of GB, so check the device's free space first).
+
+On the device, the game root is the app's external files folder, `Android/data/<app id>/files/game`, where `<app id>` is the `-AppId` default in `tools/assemble_apk.ps1`. That's where the ini file, `options/`, `<Game>_Data/StreamingAssets` and `Errorlog/` (crash reports) live.
+
+### 7. Launch
+
+Open the app from the launcher, or:
+
+```powershell
+& $adb -s <serial> shell am start -n <app id>/com.unity3d.player.UnityPlayerActivity
+& $adb -s <serial> logcat -v time -s Unity CriAudio                    # watch the boot
+```
+
+The first boot takes a couple of minutes on the emulator. Tap the rim zones for ring buttons 1–8, and the top part of the screen for Select.
+
+### Optional: tweaks and mods
+
+- **`port.ini`** in the game root tunes the port: `InputTrace=1` (input logging), `MirrorRingButtons` (default `1`), `SelectViewportY` (default `0.77`), `StopgapLayout` (default `1`), `LoadMods` (default `1`).
+- **Mods (MelonLoader + AquaMai)**: if your PC install has them, `pwsh -File tools\deploy_mod_stack.ps1 -PackageDir $pkg -Serial <serial>` stages, patches and pushes them with the Android-safe `tools\AquaMai.device.toml`. `-Mode Clean` removes them again.
 
 ## Layout
 
