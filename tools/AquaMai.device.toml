@@ -19,6 +19,18 @@ Locale = "en"
 [Utils.ShowErrorLog]
 Disabled = true
 
+# defaultOn mouse-touch simulation: PortInput already maps touches, and its
+# MeshButton.IsPointInPolygon hook NREs on Android (null RectTransform), killing the game on first tap.
+[GameSystem.ExteraMouseInput]
+Disabled = true
+
+# Other defaultOn input sources (keyboard map, ADX HID polling): human touch only.
+[GameSystem.KeyMap]
+Disabled = true
+
+[GameSystem.AdxHidInput]
+Disabled = true
+
 [Utils.ShowNetErrorDetail]
 Disabled = true
 
