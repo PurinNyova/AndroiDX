@@ -23,7 +23,7 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 | Mods (MelonLoader + AquaMai) | ✅ | 🟡 | boots and applies; full play test with mods on pending |
 | Network (AquaDX / WorldLink) | ⏳ | ⏳ | |
 | Saved records (backup) | ⏳ | ⏳ | |
-| IL2CPP ARM64 build | ⏳ | ⏳ | optional |
+| IL2CPP ARM64 build | ⏳ | ⏳ | ✅ ARM64 build boots on the Tab S7; timing and gameplay/audio/video play test pending. **Mods don't run** |
 
 ## Install with an agent
 
@@ -113,6 +113,24 @@ pwsh -File tools\assemble_apk.ps1 -Package $pkg -Abi armeabi-v7a -Out work\apk\d
 ```
 
 Use `-Abi x86` for the MuMu emulator. The first run creates a debug signing key in `work\apk\`. The APK contains your own game files: keep it to your own devices and don't share it.
+
+#### IL2CPP ARM64 (optional, faster, no mods)
+
+The Mono build is still the default. IL2CPP compiles the game to native ARM64 instead of running it on 32-bit Mono, but **MelonLoader and AquaMai are Mono-only and do not run in it**. The port's own touch input, audio and video are unaffected.
+
+IL2CPP needs two extra tools under `work\`: the matching Unity editor (for the converter and AOT base library) and NDK r16b (Unity 2018.4's toolchain; the newer NDK used above will not work).
+
+```powershell
+New-Item -ItemType Directory -Force work\dl | Out-Null
+curl.exe -L -o work\dl\UnitySetup64-2018.4.7f1.exe https://download.unity3d.com/download_unity/b9a993fd1334/Windows64EditorInstaller/UnitySetup64-2018.4.7f1.exe
+curl.exe -L -o work\dl\android-ndk-r16b.zip https://dl.google.com/android/repository/android-ndk-r16b-windows-x86_64.zip
+7z x work\dl\UnitySetup64-2018.4.7f1.exe -owork\unity-editor -y
+tar -xf work\dl\android-ndk-r16b.zip -C work
+pwsh -File tools\build_il2cpp.ps1 -Abi arm64-v8a
+pwsh -File tools\assemble_apk.ps1 -Backend il2cpp -Abi arm64-v8a -Out work\apk\dxroid-arm64-il2cpp.apk
+```
+
+Check free space first: the two downloads are about 1.3 GB and the editor unpacked is about 2.2 GB. A full conversion and compile takes several minutes. In the game data folder, set `LoadMods=0` in `port.ini`.
 
 ### 6. Install the APK and add the game data
 

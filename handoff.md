@@ -12,7 +12,7 @@ The pipeline commands are in `README.md`. The DLL patch list is in `tools/ILPatc
 - The maintainer has a Linux server with lots of disk (ask for access details). Use it only if a job needs Linux or lots of disk.
 
 ## User answers (plan section 6)
-- **Target device: Samsung Galaxy Tab S7** (SD 865+, Adreno 650). It runs 32-bit, so **Mono armeabi-v7a is the ship build**. IL2CPP ARM64 is optional.
+- **Target device: Samsung Galaxy Tab S7** (SD 865+, Adreno 650). Both Mono armeabi-v7a and IL2CPP ARM64 boot on it. IL2CPP is the requested faster build; Mono remains the fallback and the only backend that runs MelonLoader/AquaMai.
 - No WSL2, so phase P1 (the desktop run via maimai-linux) is skipped.
 - **Mods: touch, AquaDX and WorldLink.** That puts a mod loader in scope (Harmony on Mono ARMv7). Fallback: port the needed features as static IL patches.
 - **Converter runs on the PC**, which is faster than the tablet; the 3090 can use NVENC.
@@ -32,7 +32,7 @@ On the MuMu emulator (x86 Mono build, `127.0.0.1:16384`) the game boots PowerOn 
   - forces logging on
   - removes opening hours: `dontClose=true`, `MaintenanceTimer.Execute` returns at once, its ctor's `int.MaxValue` sentinels become 1e9
   - **new:** input hooks (below)
-- An **armeabi-v7a APK also builds** (`assemble_apk.ps1 -Abi armeabi-v7a`). It has not been run on real hardware yet.
+- An **armeabi-v7a APK also builds** (`assemble_apk.ps1 -Abi armeabi-v7a`) and has run on the Tab S7. See the IL2CPP section at the end for the faster ARM64 backend.
 
 ## Input (works on the emulator; PR #2 by Fathi-Farhan, merged)
 - **How the game reads touch:** with `DummyTouchPanel=1`, `InputManager.UpdateTouchPanel` ORs `MouseTouchPanel.GetPushFlag` into `TpNow[p]`. `MouseTouchPanel` holds `MeshButton` sensor polygons in screen space, baked in `MeshButton.Awake` from `Camera.main`. The sensor enum runs A1=0 … E8=33.
@@ -118,9 +118,20 @@ pwsh -File tools\assemble_apk.ps1 -Abi x86 -Out work\apk\maimai-port-x86.apk   #
 - **Device game root:** `/sdcard/Android/data/com.maimaiport.sdez/files/game`. It holds `mai2.ini` (`Target=0`, `DummyTouchPanel=1`), `options/`, `Sinmai_Data/StreamingAssets` and `Errorlog/` (crash dumps).
 
 ## Caveats
-- Everything so far was tested only on the x86 emulator. ARM Mono, Adreno drivers and real touch latency are untested.
+- Mono armeabi-v7a and IL2CPP ARM64 both boot on the Tab S7; gameplay, audio/video sync and real touch latency on hardware are still untested.
 - The Unity 2018.4 `.so` files are 4 KB-page aligned. That's fine on the Tab S7, but it is a long-term risk (plan section 5, 1a).
 - If the game throws, it quits via `Application.Quit()`. An NRE inside `OnApplicationQuit` is only a symptom; find the first exception.
 - `inject_gles3_shaders.py` edits `work/apk-data/Data` in place and refuses to run twice. Re-run `retarget_data.py` first.
 - Opening-hours and maintenance timers are patched out. Revisit this if the game ever needs real server maintenance windows (AquaDX).
 - `Unable to read header from archive file:` and `Unable to find kernel32/libc` show up in the log and seem harmless. Not investigated.
+
+## IL2CPP ARM64 (2026-11-30, boots on the Tab S7)
+- **Status:** `tools/build_il2cpp.ps1 -Abi arm64-v8a` followed by `tools/assemble_apk.ps1 -Backend il2cpp -Abi arm64-v8a` produces a working `work/apk/dxroid-arm64-il2cpp.apk`. The Tab S7 log confirms `Scripting Backend 'il2cpp', CPU 'arm64-v8a'` and the game reaches its startup. Gameplay, audio/video sync and timing are not yet tested. Mono remains the fallback.
+- **Tooling:** the Android support installer only ships player libraries, not the converter. IL2CPP needs the matching Unity editor unpacked into `work/unity-editor` (download URL in the README) and **NDK r16b** in `work/android-ndk-r16b`. NDK r27c, used by the native shims, does not work with Unity 2018.4's IL2CPP.
+- **Staging:** `build_il2cpp.ps1` stages the same patched DLLs as Mono, overrides the engine modules with `Variations/il2cpp/Managed`, and replaces the desktop BCL with `Editor/Data/MonoBleedingEdge/lib/mono/unityaot`.
+- **Required options:** `--dotnetprofile=net45` (the default 3.5 profile crashes in `DelegateMethodsWriter`) and `--libil2cpp-static`. Without the latter, IL2CPP first links the runtime alone and fails on `__start_il2cpp`/`__stop_il2cpp`; static mode does one link with generated code included. The script strips the resulting library.
+- **IL2CPP compatibility fixes:**
+  - `tools/patch_serialport.cs` gives every `System.IO.Ports.SerialPort` member in the staged AOT `System.dll` a no-hardware body. Mono implements serial ports; the AOT BCL throws `NotSupportedException`, which killed `IO.NewTouchPanel.Start()`. No ports, `IsOpen=false` and no-op reads/writes match the Mono build's "no panel/board attached" state. Mono staging is untouched.
+  - `src/AMDaemonFake/Defaults.cs` has direct `EmptyLazy<T>` instantiations for all 26 `LazyCollection<T>` types the fake returns. `Make()` finds them with `MakeGenericMethod(...).Invoke(...)`; IL2CPP needs the generic method to exist in compiled IL first. The build checks that every generated `LazyCollection<T>` has a hint.
+- **Mods:** MelonLoader/AquaMai are Mono-only and do not run under IL2CPP. Put `LoadMods=0` in the data folder's `port.ini`. The tablet never had mods deployed, so this changes nothing there; the port's own touch/audio/video code is native or statically patched and carries over.
+- **Do not** manually link cached `.o` files. Older builds left mixed generations in the cache; use `--libil2cpp-static` and let IL2CPP choose and clean its own objects.
