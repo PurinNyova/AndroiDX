@@ -1,4 +1,4 @@
-# AndroiDX
+# DXRoid
 
 > [!WARNING]
 > **This project uses AI in its development.** If you are against AI-assisted development, please leave this page.
