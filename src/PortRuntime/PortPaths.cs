@@ -40,6 +40,7 @@ namespace PortRuntime
                 return;
             Directory.CreateDirectory(Root);
             Directory.SetCurrentDirectory(Root);
+            PortConfig.ReloadFromCurrentDirectory();
             UnityEngine.Debug.Log("[PortRuntime] root=" + Root + " cwd=" + Directory.GetCurrentDirectory());
             // The game swallows ini read errors and falls back to cabinet defaults (Target=1), so surface them here.
             try { File.ReadAllText("mai2.ini"); }

@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Host self-checks for PortRuntime's standalone input latch, touch tracker, Select pulse and config.
+// PortInputState cases are ported from src/native/tests/input_state_test.cpp (KanadeDX-Oniimai, GPL-3.0-only).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using PortRuntime;
+
+namespace PortRuntime.Tests
+{
+    internal static class Program
+    {
+        private static int _checks;
+
+        private static void Check(bool cond, string label)
+        {
+            _checks++;
+            if (!cond)
+                throw new Exception("FAIL: " + label);
+        }
+
+        private static int Main()
+        {
+            try
+            {
+                TestPortInputStateParity();
+                TestTouchFrameTracker();
+                TestSelectPulse();
+                TestPortConfig();
+                Console.WriteLine("port_input: " + _checks + " checks passed");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return 1;
+            }
+        }
+
+        // 1:1 parity checks with src/native/tests/input_state_test.cpp.
+        private static void TestPortInputStateParity()
+        {
+            var s = new PortInputState();
+            s.Submit(1, 1, 0, false, 100); s.Frame(100);
+            Check(s.TakeTouch(0, 100) == 0, "disabled touch");
+            Check(!s.Button(2, false, 100), "disabled button");
+
+            s.Submit(1, 1, 0, true, 110); s.Frame(110);
+            Check(s.TakeTouch(0, 110) == 1, "active touch");
+            Check(s.Button(2, false, 110), "active button held");
+            Check(s.Button(2, true, 110), "active button edge");
+            Check(s.Button(2, true, 110), "repeated queries in a frame see same edge");
+
+            s.Submit(1, 1, 0, true, 120); s.Frame(120);
+            Check(s.Button(2, false, 120), "held next frame");
+            Check(!s.Button(2, true, 120), "no rising edge next frame");
+            Check(s.TakeTouch(0, 120) == 1, "held touch next frame");
+
+            s.Submit(0, 0, 0, true, 130); s.Frame(130);
+            Check(!s.Button(2, false, 130), "released button");
+            Check(s.TakeTouch(0, 130) == 0, "released touch");
+
+            s.Submit(0, 1, 0, true, 131); s.Frame(131);
+            Check(s.Button(2, true, 131), "re-pressed edge");
+
+            // A short complete pulse between game frames survives for exactly one frame.
+            s.Submit(0, 0, 0, true, 140); s.Frame(140);
+            s.Submit(1UL << 33, 128, 0, true, 141);
+            s.Submit(0, 0, 0, true, 142);
+            s.Frame(150);
+            Check(s.Button(9, false, 150), "sub-frame pulse held");
+            Check(s.Button(9, true, 150), "sub-frame pulse edge");
+            Check(s.TakeTouch(0, 150) == (1UL << 33), "sub-frame pulse touch");
+            s.Frame(160);
+            Check(!s.Button(9, false, 160), "sub-frame pulse clears next frame");
+            Check(s.TakeTouch(0, 160) == 0, "sub-frame pulse touch clears next frame");
+
+            s.Submit((1UL << 34) - 1, 255, 0, true, 170); s.Frame(170);
+            Check(s.TakeTouch(0, 170) == ((1UL << 34) - 1), "all 34 touch bits");
+            for (int i = 2; i <= 9; i++) Check(s.Button(i, false, 170), "p1 ring button " + i);
+            int[] otherIds = { 0, 1, 10, 11, 18, 19, -1, 20 };
+            foreach (int id in otherIds) Check(!s.Button(id, false, 170), "other id " + id + " inactive");
+
+            s.Submit(5, 129, 1, true, 180); s.Frame(180);
+            Check(s.TakeTouch(0, 180) == 0, "p0 touch zero when p1 active");
+            Check(s.TakeTouch(1, 180) == 5, "p1 touch active");
+            Check(s.Button(11, false, 180), "p1 b1");
+            Check(s.Button(18, false, 180), "p1 b8");
+            Check(!s.Button(2, false, 180), "p0 b1 off");
+
+            s.Submit(5, 129, 1, false, 181);
+            Check(!s.Button(11, false, 181), "disarm clears button");
+            Check(s.TakeTouch(1, 181) == 0, "disarm clears touch");
+
+            s.Submit(~0UL, ~0u, 0, true, 200); s.Frame(200);
+            Check(s.TakeTouch(0, 200) == ((1UL << 34) - 1), "touch bits above 33 masked");
+            s.Frame(701);
+            Check(!s.Active, "expires after >500ms");
+            Check(!s.Button(2, false, 701), "expired button off");
+            Check(s.TakeTouch(0, 701) == 0, "expired touch off");
+
+            s.Submit(1, 1, 0, true, 800); s.Frame(800); s.Frame(1);
+            Check(!s.Active, "clock backwards expires");
+
+            s.Submit(0, 0, 0, true, 900); s.Frame(900);
+            Check(s.Rising == 0, "idle rising zero");
+            Check(s.TouchUpdate(0, false), "p0 touchUpdate active");
+            Check(!s.TouchUpdate(1, false), "p1 touchUpdate inactive");
+            s.Submit(0, 0, 0, false, 910);
+            Check(s.TouchUpdate(0, false), "flush 1");
+            Check(s.TouchUpdate(0, false), "flush 2");
+            Check(s.TouchUpdate(0, false), "flush 3");
+            Check(!s.TouchUpdate(0, false), "flush done");
+            Check(s.TouchUpdate(0, true), "realUpdate passthrough");
+
+            s.Submit(1, 0, 0, true, 920); Check(s.TouchUpdate(0, false), "p0 touchUpdate on");
+            s.Submit(1, 0, 1, true, 930); Check(s.TouchUpdate(0, false), "p0 flush after player switch"); Check(s.TouchUpdate(1, false), "p1 touchUpdate on");
+            Check(s.TakeTouch(1, 1500) == 0, "p1 expired");
+            Check(s.TouchUpdate(1, false), "p1 flush 1");
+            Check(s.TouchUpdate(1, false), "p1 flush 2");
+            Check(s.TouchUpdate(1, false), "p1 flush 3");
+            Check(!s.TouchUpdate(1, false), "p1 flush done");
+
+            // Select bit (bit 8 = 256), isolated per player.
+            s.Submit(0, 256, 0, true, 1600); s.Frame(1600);
+            Check(s.Button(10, false, 1600), "p0 select held");
+            Check(s.Button(10, true, 1600), "p0 select edge");
+            Check(!s.Button(19, false, 1600), "p1 select off");
+            s.Frame(1601);
+            Check(s.Button(10, false, 1601), "p0 select still held");
+            Check(!s.Button(10, true, 1601), "p0 select edge cleared");
+            s.Submit(0, 0, 0, true, 1602); s.Frame(1602);
+            Check(!s.Button(10, false, 1602), "p0 select released");
+            s.Submit(0, 256, 1, true, 1603); s.Frame(1603);
+            Check(s.Button(19, true, 1603), "p1 select edge");
+            Check(!s.Button(10, false, 1603), "p0 select off on p1");
+            s.Submit(0, 512, 1, true, 1604); s.Frame(1604);
+            Check(!s.Button(20, false, 1604) && !s.Button(19, false, 1604), "bit 9 is TEST, not player bit");
+            s.Submit(0, 256, 1, true, 1605); s.Submit(0, 0, 1, true, 1606); s.Frame(1607);
+            Check(s.Button(19, true, 1607), "p1 select sub-frame pulse");
+            s.Frame(1608);
+            Check(!s.Button(19, false, 1608), "p1 select pulse cleared");
+
+            // Cabinet TEST (bit 9 = 512) / SERVICE (bit 10 = 1024).
+            for (int p = 0; p < 2; p++)
+            {
+                var cabinet = new PortInputState();
+                for (int system = 0; system < 2; system++)
+                {
+                    uint mask = system == 0 ? 512u : 1024u;
+                    cabinet.Submit(0, mask, p, true, 100); cabinet.Frame(100);
+                    Check(cabinet.Button(system, false, 100), "sys held");
+                    Check(cabinet.Button(system, true, 100), "sys edge");
+                    Check(!cabinet.Button(1 - system, false, 100), "other sys off");
+                    for (int id = 2; id <= 20; id++) Check(!cabinet.Button(id, false, 100), "non-sys off");
+                    Check(!cabinet.Button(-1, false, 100), "negative id off");
+                    cabinet.Submit(0, mask, p, true, 110); cabinet.Frame(110);
+                    Check(cabinet.Button(system, false, 110), "sys held next");
+                    Check(!cabinet.Button(system, true, 110), "sys edge cleared");
+                    cabinet.Submit(0, 0, p, true, 111); cabinet.Frame(120);
+                    Check(!cabinet.Button(system, false, 120) && !cabinet.Button(system, true, 120), "sys released");
+                    cabinet.Submit(0, mask, p, true, 121); cabinet.Submit(0, 0, p, true, 122); cabinet.Frame(130);
+                    Check(cabinet.Button(system, true, 130) && cabinet.Button(system, false, 130), "sys sub-frame pulse");
+                    cabinet.Frame(140);
+                    Check(!cabinet.Button(system, false, 140), "sys pulse cleared");
+                }
+                cabinet.Submit(1, 1793, p, true, 200); cabinet.Frame(200);
+                Check(cabinet.Button(0, true, 200) && cabinet.Button(1, true, 200), "test+service together");
+                Check(cabinet.Button(p == 0 ? 2 : 11, true, 200), "b1 with sys");
+                Check(cabinet.Button(p == 0 ? 10 : 19, true, 200), "select with sys");
+                cabinet.Submit(0, 1536, p, false, 201); cabinet.Frame(201);
+                Check(!cabinet.Button(0, false, 201) && !cabinet.Button(1, true, 201), "disarm clears sys");
+                cabinet.Submit(0, 1536, p, true, 300); cabinet.Frame(300);
+                Check(!cabinet.Button(0, false, 801) && !cabinet.Button(1, true, 801), "stale sys expires");
+                cabinet.Submit(0, 1536, p, true, 900); cabinet.Frame(900); cabinet.Reset();
+                Check(!cabinet.Button(0, false, 900) && !cabinet.Button(1, true, 900), "reset clears sys");
+                cabinet.Submit(0, 1u << 11, p, true, 1000); cabinet.Frame(1000);
+                Check(cabinet.FrameButtons == 0, "no unspecified transport bits");
+            }
+        }
+
+        private static void TestTouchFrameTracker()
+        {
+            var t = new TouchFrameTracker();
+            ulong mask;
+            bool sel;
+
+            // 1. Sub-frame tap: finger starts and ends within one frame (seen only as Ended).
+            t.BeginFrame();
+            t.Feed(1, TouchSamplePhase.Ended, 1UL << 0, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == 1UL && !sel && t.TrackedCount == 0, "sub-frame Ended tap preserved for 1 frame");
+
+            t.BeginFrame();
+            t.EndFrame(out mask, out sel);
+            Check(mask == 0 && !sel, "sub-frame tap clears next frame");
+
+            // 2. Multi-frame hold releases immediately on Ended (zero 1-frame release lag for fast jacks).
+            t.BeginFrame();
+            t.Feed(10, TouchSamplePhase.Active, 1UL << 0, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == 1UL && t.TrackedCount == 1, "frame 1 hold emits A1");
+
+            t.BeginFrame();
+            t.Feed(10, TouchSamplePhase.Ended, 1UL << 0, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == 0 && t.TrackedCount == 0, "frame 2 Ended on same sensor releases immediately");
+
+            // Frame 3 rapid re-tap produces clean 1 -> 0 -> 1 rising edge.
+            t.BeginFrame();
+            t.Feed(11, TouchSamplePhase.Active, 1UL << 0, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == 1UL, "frame 3 re-tap emits clean rising edge");
+
+            // 3. Slide onto new sensor and end in same frame: old sensor releases, new sensor emits.
+            t.BeginFrame();
+            t.Feed(11, TouchSamplePhase.Ended, 1UL << 1, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == (1UL << 1) && t.TrackedCount == 0, "slide-end onto new sensor preserves new hit");
+
+            // 4. Circular slide revisiting A1: Active A1 -> Active A2 -> Ended A1 emits A1 again.
+            t.BeginFrame();
+            t.Feed(20, TouchSamplePhase.Active, 1UL << 0, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == (1UL << 0), "circular slide frame 1 A1");
+
+            t.BeginFrame();
+            t.Feed(20, TouchSamplePhase.Active, 1UL << 1, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == (1UL << 1), "circular slide frame 2 A2");
+
+            t.BeginFrame();
+            t.Feed(20, TouchSamplePhase.Ended, 1UL << 0, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == (1UL << 0) && t.TrackedCount == 0, "circular slide frame 3 Ended back on A1 emits A1");
+
+            // 5. Two fingers on same sensor: finger 1 ending does not drop finger 2's active hold.
+            t.BeginFrame();
+            t.Feed(1, TouchSamplePhase.Active, 1UL << 3, false);
+            t.Feed(2, TouchSamplePhase.Active, 1UL << 3, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == (1UL << 3) && t.TrackedCount == 2, "two fingers active");
+
+            t.BeginFrame();
+            t.Feed(1, TouchSamplePhase.Ended, 1UL << 3, false);
+            t.Feed(2, TouchSamplePhase.Active, 1UL << 3, false);
+            t.EndFrame(out mask, out sel);
+            Check(mask == (1UL << 3) && t.TrackedCount == 1, "remaining finger keeps sensor active");
+
+            // 6. Canceled releases without emitting.
+            t.BeginFrame();
+            t.Feed(2, TouchSamplePhase.Canceled, 1UL << 3, true);
+            t.EndFrame(out mask, out sel);
+            Check(mask == 0 && !sel && t.TrackedCount == 0, "canceled emits nothing and clears finger");
+
+            // 7. Missing Ended event (focus loss): unseen finger is pruned on EndFrame.
+            t.BeginFrame();
+            t.Feed(5, TouchSamplePhase.Active, 1UL << 4, true);
+            t.EndFrame(out mask, out sel);
+            Check(mask == (1UL << 4) && sel && t.TrackedCount == 1, "finger 5 active");
+
+            t.BeginFrame();
+            t.EndFrame(out mask, out sel);
+            Check(mask == 0 && !sel && t.TrackedCount == 0, "unseen finger pruned");
+
+            // 8. Select Ended semantics mirror touch Ended semantics.
+            t.BeginFrame();
+            t.Feed(6, TouchSamplePhase.Ended, 0, true);
+            t.EndFrame(out mask, out sel);
+            Check(sel, "sub-frame Ended select tap preserved");
+
+            t.BeginFrame();
+            t.Feed(7, TouchSamplePhase.Active, 0, true);
+            t.EndFrame(out mask, out sel);
+            Check(sel, "held select frame 1");
+
+            t.BeginFrame();
+            t.Feed(7, TouchSamplePhase.Ended, 0, true);
+            t.EndFrame(out mask, out sel);
+            Check(!sel, "held select releases immediately on Ended");
+
+            // 9. Overflow beyond MaxFingers (>16) still emits without throwing, and high bits are masked.
+            t.BeginFrame();
+            for (int f = 0; f < 20; f++)
+                t.Feed(100 + f, TouchSamplePhase.Active, (1UL << (f % 34)) | (1UL << 60), false);
+            t.EndFrame(out mask, out sel);
+            Check((mask & ~PortInputState.TouchMask) == 0, "high bits masked");
+            Check((mask & (1UL << 19)) != 0, "overflow finger still contributes touch");
+            Check(t.TrackedCount == TouchFrameTracker.MaxFingers, "tracked table capped at MaxFingers");
+            t.Reset();
+            Check(t.TrackedCount == 0, "reset clears tracker");
+        }
+
+        private static void TestSelectPulse()
+        {
+            var p = new SelectPulse();
+
+            // 1-frame quick tap stretched to exactly 4 frames.
+            Check(p.Step(true, 4), "pulse frame 1");
+            Check(p.Step(false, 4), "pulse frame 2");
+            Check(p.Step(false, 4), "pulse frame 3");
+            Check(p.Step(false, 4), "pulse frame 4");
+            Check(!p.Step(false, 4), "pulse releases on frame 5");
+
+            // 6-frame physical hold releases immediately on frame 7 (zero tail lag).
+            for (int f = 0; f < 6; f++)
+                Check(p.Step(true, 4), "physical hold frame " + f);
+            Check(!p.Step(false, 4), "physical hold releases immediately on lift");
+
+            // minHoldFrames=1 passes raw state verbatim.
+            Check(p.Step(true, 1), "minHold=1 on");
+            Check(!p.Step(false, 1), "minHold=1 off immediately");
+
+            // minHoldFrames=0 disables Select.
+            Check(!p.Step(true, 0), "minHold=0 disabled");
+
+            // Reset clears active pulse.
+            Check(p.Step(true, 4), "pulse starts");
+            p.Reset();
+            Check(!p.Step(false, 4), "reset cancels remaining pulse");
+        }
+
+        private static void TestPortConfig()
+        {
+            // Defaults when file does not exist and no env vars set.
+            var def = PortConfig.Load(null, k => null);
+            Check(!def.InputTrace, "default InputTrace=false");
+            Check(def.MirrorRingButtons, "default MirrorRingButtons=true");
+            Check(def.SelectHoldFrames == 4, "default SelectHoldFrames=4");
+            Check(Math.Abs(def.SelectViewportY - 0.77f) < 0.0001f, "default SelectViewportY=0.77");
+            Check(def.StopgapLayout, "default StopgapLayout=true");
+
+            // Parse INI syntax: sections, comments, whitespace, case-insensitivity.
+            const string ini =
+                "# comment\n" +
+                "[Input]\n" +
+                "  inputtrace = yes ; inline comment\n" +
+                "MirrorRingButtons=0\n" +
+                "SelectHoldFrames = 8\n" +
+                "SelectViewportY = 0.82 # trailing\n" +
+                "StopgapLayout = false\n";
+            var parsed = PortConfig.Parse(new StringReader(ini));
+            Check(parsed.InputTrace, "parsed InputTrace");
+            Check(!parsed.MirrorRingButtons, "parsed MirrorRingButtons");
+            Check(parsed.SelectHoldFrames == 8, "parsed SelectHoldFrames");
+            Check(Math.Abs(parsed.SelectViewportY - 0.82f) < 0.0001f, "parsed SelectViewportY");
+            Check(!parsed.StopgapLayout, "parsed StopgapLayout");
+
+            // Clamping and invalid values.
+            const string clampIni =
+                "SelectHoldFrames = 999\n" +
+                "SelectViewportY = -0.5\n" +
+                "InputTrace = notabool\n";
+            var clamped = PortConfig.Parse(new StringReader(clampIni));
+            Check(clamped.SelectHoldFrames == 60, "SelectHoldFrames upper clamp");
+            Check(clamped.SelectViewportY == 0.0f, "SelectViewportY lower clamp");
+            Check(!clamped.InputTrace, "invalid bool keeps default");
+
+            // Real file load + environment variable overrides take precedence.
+            string tmp = Path.Combine(Path.GetTempPath(), "port_cfg_test_" + Guid.NewGuid().ToString("N") + ".ini");
+            try
+            {
+                File.WriteAllText(tmp, "InputTrace=0\nMirrorRingButtons=1\nSelectHoldFrames=3\nSelectViewportY=0.75\nStopgapLayout=1\n");
+                var env = new Dictionary<string, string>
+                {
+                    { "MAIMAI_PORT_INPUT_TRACE", "1" },
+                    { "MAIMAI_PORT_MIRROR_BUTTONS", "off" },
+                    { "MAIMAI_PORT_SELECT_HOLD_FRAMES", "-10" },
+                    { "MAIMAI_PORT_SELECT_VIEWPORT_Y", "1.5" },
+                    { "MAIMAI_PORT_STOPGAP_LAYOUT", "no" }
+                };
+                var loaded = PortConfig.Load(tmp, k => env.ContainsKey(k) ? env[k] : null);
+                Check(loaded.InputTrace, "env overrides InputTrace");
+                Check(!loaded.MirrorRingButtons, "env overrides MirrorRingButtons");
+                Check(loaded.SelectHoldFrames == 0, "env clamps negative SelectHoldFrames to 0");
+                Check(loaded.SelectViewportY == 1.0f, "env clamps >1 SelectViewportY to 1");
+                Check(!loaded.StopgapLayout, "env overrides StopgapLayout");
+            }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+        }
+    }
+}

@@ -7,6 +7,7 @@ internal static class Program
 {
     private const string ApplicationType = "UnityEngine.Application";
     private const string PortPathsType = "PortRuntime.PortPaths";
+    private const string PortInputType = "PortRuntime.PortInput";
     private const string AssemblyCSharp = "Assembly-CSharp.dll";
     private const string AssemblyCSharpFirstpass = "Assembly-CSharp-firstpass.dll";
 
@@ -27,14 +28,24 @@ internal static class Program
                 return 0;
             }
 
-            if (args.Length != 3)
+            bool forceLogging = true;
+            var positional = new List<string>();
+            foreach (var arg in args)
             {
-                Console.Error.WriteLine("usage: ILPatcher <ManagedDir> <OutDir> <PortRuntime.dll>");
+                if (arg == "--no-force-log")
+                    forceLogging = false;
+                else
+                    positional.Add(arg);
+            }
+
+            if (positional.Count != 3)
+            {
+                Console.Error.WriteLine("usage: ILPatcher [--no-force-log] <ManagedDir> <OutDir> <PortRuntime.dll>");
                 Console.Error.WriteLine("       ILPatcher --verify <OutDir>");
                 return 2;
             }
 
-            Patch(args[0], args[1], args[2]);
+            Patch(positional[0], positional[1], positional[2], forceLogging);
             return 0;
         }
         catch (Exception ex)
@@ -44,7 +55,7 @@ internal static class Program
         }
     }
 
-    private static void Patch(string managedDir, string outDir, string portRuntimePath)
+    private static void Patch(string managedDir, string outDir, string portRuntimePath, bool forceLogging)
     {
         managedDir = Path.GetFullPath(managedDir);
         outDir = Path.GetFullPath(outDir);
@@ -98,12 +109,19 @@ internal static class Program
             }
             Console.WriteLine($"{AssemblyCSharp}: PortPaths.Init()/AfterConfig() injected into MAI2System.Config::initialize");
 
-            // shortcut: Unity logging is forced on for bring-up (the game disables it in Awake); make it a build option before release.
-            var awake = cs.MainModule.GetType("Main.GameMainObject").Methods.Single(m => m.Name == "Awake");
-            var logOff = awake.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled").ToList();
-            Expect(logOff.Count, 1, "GameMainObject::Awake set_logEnabled(false) sites");
-            logOff[0].OpCode = OpCodes.Ldc_I4_1;
-            Console.WriteLine($"{AssemblyCSharp}: Unity logging kept enabled");
+            // Optional bring-up logging: the game disables Unity logging in Awake; pass --no-force-log for release builds.
+            if (forceLogging)
+            {
+                var awake = cs.MainModule.GetType("Main.GameMainObject").Methods.Single(m => m.Name == "Awake");
+                var logOff = awake.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled").ToList();
+                Expect(logOff.Count, 1, "GameMainObject::Awake set_logEnabled(false) sites");
+                logOff[0].OpCode = OpCodes.Ldc_I4_1;
+                Console.WriteLine($"{AssemblyCSharp}: Unity logging kept enabled");
+            }
+            else
+            {
+                Console.WriteLine($"{AssemblyCSharp}: Unity logging left at game default (--no-force-log)");
+            }
 
             // A phone has no opening hours: default closing time (reset on every boot, since the AMDaemon fake has no
             // backup store) becomes "don't close", and the 04:00-07:00 server-maintenance/auto-reboot timer never runs.
@@ -121,8 +139,8 @@ internal static class Program
             Console.WriteLine($"{AssemblyCSharp}: closing time defaults to never; MaintenanceTimer disabled");
 
             // Touch input: feed Android touches into the dummy touch panel each frame, and A1..A8 into the ring buttons.
-            var portInput = portAsm.MainModule.GetType("PortRuntime.PortInput")
-                ?? throw new InvalidOperationException("PortRuntime.PortInput not found in " + portRuntimePath);
+            var portInput = portAsm.MainModule.GetType(PortInputType)
+                ?? throw new InvalidOperationException(PortInputType + " not found in " + portRuntimePath);
             var gmUpdate = cs.MainModule.GetType("Main.GameMain").Methods.Single(m => m.Name == "Update");
             var tpUpdate = gmUpdate.Body.Instructions.Where(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference r
                 && r.Name == "UpdateTouchPanel" && r.DeclaringType.FullName == "Manager.InputManager").ToList();
@@ -309,9 +327,58 @@ internal static class Program
                 Expect(origData, 0, AssemblyCSharp + ": remaining get_dataPath");
                 Expect(portStream, CsStreamingSites, AssemblyCSharp + ": PortPaths.get_StreamingAssetsPath");
                 Expect(portData, CsDataSites, AssemblyCSharp + ": PortPaths.get_DataPath");
-                var first = module.GetType("MAI2System.Config").Methods.Single(m => m.Name == "initialize").Body.Instructions[0];
+
+                var cfgInit = module.GetType("MAI2System.Config")?.Methods.SingleOrDefault(m => m.Name == "initialize")
+                    ?? throw new InvalidOperationException("MAI2System.Config::initialize not found");
+                var first = cfgInit.Body.Instructions[0];
                 if (first.Operand is not MethodReference fr || fr.DeclaringType.FullName != PortPathsType || fr.Name != "Init")
                     throw new InvalidOperationException("MAI2System.Config::initialize does not start with PortPaths.Init()");
+                int remClears = cfgInit.Body.Instructions.Count(i => i.OpCode == OpCodes.Callvirt && i.Operand is MethodReference r
+                    && r.Name == "clear" && r.DeclaringType.FullName == "MAI2System.IniFile");
+                Expect(remClears, 0, "MAI2System.Config::initialize remaining IniFile.clear() sites");
+                foreach (var ret in cfgInit.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret))
+                {
+                    var prev = ret.Previous;
+                    if (prev == null || prev.OpCode != OpCodes.Call || prev.Operand is not MethodReference ar
+                        || ar.DeclaringType.FullName != PortPathsType || ar.Name != "AfterConfig")
+                        throw new InvalidOperationException("MAI2System.Config::initialize ret is not preceded by PortPaths.AfterConfig()");
+                }
+
+                var maintExec = module.GetType("Manager.Operation.MaintenanceTimer")?.Methods.SingleOrDefault(m => m.Name == "Execute")
+                    ?? throw new InvalidOperationException("Manager.Operation.MaintenanceTimer::Execute not found");
+                if (maintExec.Body.Instructions[0].OpCode != OpCodes.Ret)
+                    throw new InvalidOperationException("MaintenanceTimer::Execute does not start with ret");
+
+                var gmUpdate = module.GetType("Main.GameMain")?.Methods.SingleOrDefault(m => m.Name == "Update")
+                    ?? throw new InvalidOperationException("Main.GameMain::Update not found");
+                var tpUpdate = gmUpdate.Body.Instructions.Where(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference r
+                    && r.Name == "UpdateTouchPanel" && r.DeclaringType.FullName == "Manager.InputManager").ToList();
+                Expect(tpUpdate.Count, 1, "GameMain::Update InputManager.UpdateTouchPanel() sites");
+                var prevTp = tpUpdate[0].Previous;
+                if (prevTp == null || prevTp.OpCode != OpCodes.Call || prevTp.Operand is not MethodReference pu
+                    || pu.DeclaringType.FullName != PortInputType || pu.Name != "Update")
+                    throw new InvalidOperationException("GameMain::Update does not call PortInput.Update() before UpdateTouchPanel()");
+
+                var getKey = module.GetType("DebugInput")?.Methods.SingleOrDefault(m => m.Name == "GetKey")
+                    ?? throw new InvalidOperationException("DebugInput::GetKey not found");
+                var gkIns = getKey.Body.Instructions;
+                Expect(gkIns.Count, 3, "DebugInput::GetKey patched instruction count");
+                if (gkIns[0].OpCode != OpCodes.Ldarg_0
+                    || gkIns[1].OpCode != OpCodes.Call || gkIns[1].Operand is not MethodReference pk
+                    || pk.DeclaringType.FullName != PortInputType || pk.Name != "GetKey"
+                    || gkIns[2].OpCode != OpCodes.Ret)
+                    throw new InvalidOperationException("DebugInput::GetKey does not delegate to PortInput.GetKey()");
+
+                var awake = module.GetType("Main.GameMainObject")?.Methods.SingleOrDefault(m => m.Name == "Awake");
+                string logState = "unknown";
+                if (awake != null)
+                {
+                    if (awake.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldc_I4_1 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled"))
+                        logState = "forced";
+                    else if (awake.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled"))
+                        logState = "default";
+                }
+                lines.Add($"Checks {AssemblyCSharp}: Config.Init/AfterConfig/!clear, MaintenanceTimer=ret, PortInput.Update/GetKey, unity.log={logState}");
             }
             else if (name == AssemblyCSharpFirstpass)
             {

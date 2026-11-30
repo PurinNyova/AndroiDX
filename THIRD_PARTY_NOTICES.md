@@ -8,6 +8,8 @@ This project is GPL-3.0-only (see `LICENSE`). It contains no SEGA, Unity, CRI or
 |---|---|---|---|---|
 | `src/native/input_state.h` | [kyarameru0/KanadeDX-Oniimai](https://github.com/kyarameru0/KanadeDX-Oniimai) `app/src/main/cpp/input_state.h` | `888e370fd990bdf1a1fc5ed7895bcec98bcd293b` | GPL-3.0-only | none |
 | `src/native/tests/input_state_test.cpp` | same repo, `tests/native_state_test.cpp` (InputState cases, lines 331–374 and 511–540) | same | GPL-3.0-only | extracted into a standalone `main()`, CHECK prints the failing line |
+| `src/PortRuntime/PortInputState.cs` | same repo, `app/src/main/cpp/input_state.h` | same | GPL-3.0-only | managed C# port (`PortInputState`) plus original `TouchFrameTracker` and `SelectPulse` helpers |
+| `tests/PortRuntime/PortInputTests.cs` | same repo, `tests/native_state_test.cpp` (InputState cases) | same | GPL-3.0-only | managed C# port of the `InputState` checks plus tests for `TouchFrameTracker`, `SelectPulse`, and `PortConfig` |
 
 ## Reference upstreams (cloned into `upstream/`, not committed)
 
