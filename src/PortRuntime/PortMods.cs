@@ -87,11 +87,7 @@ namespace PortRuntime
             var patch = harmonyType.GetMethods(bf).Single(x => x.Name == "Patch"
                 && x.GetParameters().Length == 6 && x.GetParameters()[0].ParameterType == typeof(System.Reflection.MethodBase));
             patch.Invoke(harmony, new object[] { original, null, harmonyMethod, null, null, null });
-            UnityEngine.Debug.Log("[PortMods] step: Harmony detour probe ok (patch applied)");
-            var unpatch = harmonyType.GetMethods(bf).Single(x => x.Name == "Unpatch"
-                && x.GetParameters().Length == 3 && x.GetParameters()[0].ParameterType == typeof(System.Reflection.MethodBase));
-            unpatch.Invoke(harmony, new object[] { original, "PortModsProbe", -1 });
-            UnityEngine.Debug.Log("[PortMods] step: Harmony detour probe ok (unpatched)");
+            UnityEngine.Debug.Log("[PortMods] step: Harmony detour probe ok (noop postfix stays on PortInput.GetKey)");
         }
 
         private static void NoopPostfix() { }
