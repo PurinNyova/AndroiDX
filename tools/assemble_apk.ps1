@@ -18,7 +18,7 @@ $root = (Resolve-Path "$PSScriptRoot\..").Path
 $unity = (Resolve-Path -LiteralPath "$root\work\unity-android\`$INSTDIR`$_59_").Path
 $var = "$unity\Variations\mono\Release"
 $bt = "$root\work\android-sdk\build-tools\34.0.0"
-$jar = "$root\work\android-sdk\platforms\android-28\android.jar"
+$jar = "$root\work\android-sdk\platforms\android-30\android.jar"   # API 30: All files access settings page
 $stage = "$root\work\apk\stage"
 $Package = (Resolve-Path $Package).Path
 if ($stage.StartsWith($Package, 'OrdinalIgnoreCase')) { throw 'staging must be outside the game folder' }
@@ -56,8 +56,11 @@ Copy-Item "$var\Libs\$Abi\*.so" "$stage\lib\$Abi"
 Copy-Item "$var\MonoLibs\$Abi\*.so" "$stage\lib\$Abi"
 Copy-Item "$root\work\out\$Abi\*.so" "$stage\lib\$Abi"
 
-# 4. Java: Unity classes.jar (already contains UnityPlayerActivity) -> classes.dex
-& "$bt\d8.bat" --release --min-api 24 --lib $jar --output $stage "$var\Classes\classes.jar"
+# 4. Java: Unity classes.jar (already contains UnityPlayerActivity) + our data-folder launcher -> classes.dex
+$jcls = "$root\work\apk\launcher-classes"; Remove-Item -Recurse -Force $jcls -ErrorAction SilentlyContinue
+javac --release 8 -nowarn -cp "$jar;$var\Classes\classes.jar" -d $jcls (Get-ChildItem "$root\src\launcher" -Recurse -Filter *.java).FullName
+if ($LASTEXITCODE) { throw 'javac failed' }
+& "$bt\d8.bat" --release --min-api 26 --lib $jar --output $stage "$var\Classes\classes.jar" (Get-ChildItem $jcls -Recurse -Filter *.class).FullName
 if ($LASTEXITCODE) { throw 'd8 failed' }
 
 # 5. Manifest + resources
@@ -68,20 +71,23 @@ $manifest = "$root\work\apk\AndroidManifest.xml"
 @"
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$AppId" android:installLocation="auto">
-  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
   <uses-feature android:glEsVersion="0x00030000" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
   <application android:theme="@style/UnityThemeSelector" android:icon="@mipmap/app_icon" android:label="@string/app_name"
-      android:extractNativeLibs="true" android:isGame="true">
-    <activity android:name="com.unity3d.player.UnityPlayerActivity" android:screenOrientation="portrait"
-        android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
-        android:launchMode="singleTask" android:exported="true">
+      android:extractNativeLibs="true" android:isGame="true" android:requestLegacyExternalStorage="true">
+    <activity android:name="dxroid.LauncherActivity" android:exported="true" android:screenOrientation="portrait">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+    </activity>
+    <activity android:name="com.unity3d.player.UnityPlayerActivity" android:screenOrientation="portrait"
+        android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
+        android:launchMode="singleTask" android:exported="true">
       <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
     </activity>
   </application>

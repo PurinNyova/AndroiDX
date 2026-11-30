@@ -17,9 +17,9 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 | Boot to attract screen | ✅ | 🟡 | ARM APK builds; not run on hardware yet |
 | Touch panel + ring buttons | ✅ | 🟡 | rim touches drive buttons 1–8; top of screen = Select |
 | Guest login → mode select | ✅ | 🟡 | |
-| Music select → play a song | 🟡 | 🟡 | not play-tested end to end |
+| Music select → play a song → results | ✅ | 🟡 | results crash fixed (case-sensitive data paths) |
 | Audio (BGM / SE) | ✅ | 🟡 | AAudio sink; sync during play not checked |
-| Video (movies / backgrounds) | ❌ | ❌ | CRI Mana stubbed; transcode-to-MP4 plan |
+| Video (movies / backgrounds) | ✅ | 🟡 | original USM files, VP9 decoded by Android MediaCodec |
 | Mods (MelonLoader + AquaMai) | ✅ | 🟡 | boots and applies; full play test with mods on pending |
 | Network (AquaDX / WorldLink) | ⏳ | ⏳ | |
 | Saved records (backup) | ⏳ | ⏳ | |
@@ -126,13 +126,15 @@ pwsh -File tools\push_boot_data.ps1 -Package $pkg -Serial <serial>
 
 On the device, the game root is the app's external files folder, `Android/data/<app id>/files/game`, where `<app id>` is the `-AppId` default in `tools/assemble_apk.ps1`. That's where the ini file, `options/`, `<Game>_Data/StreamingAssets` and `Errorlog/` (crash reports) live.
 
+**Data on a microSD card, or kept across uninstalls:** Android deletes the app's folder when you uninstall the app. To avoid that, copy the same layout into a `DXRoid` folder at the root of any storage instead (for example `G:\DXRoid` on a card from the PC). Then open the app, grant "All files access" on the first screen, and tap the folder it lists as `[found]`. Any other folder can be typed in by hand. The choice is remembered.
+
 ### 7. Launch
 
 Open the app from the launcher, or:
 
 ```powershell
-& $adb -s <serial> shell am start -n <app id>/com.unity3d.player.UnityPlayerActivity
-& $adb -s <serial> logcat -v time -s Unity CriAudio                    # watch the boot
+& $adb -s <serial> shell am start -n <app id>/dxroid.LauncherActivity        # data-folder picker, then the game
+& $adb -s <serial> logcat -v time -s Unity CriAudio CriVideo CriWare    # watch the boot
 ```
 
 The first boot takes a couple of minutes on the emulator. Tap the rim zones for ring buttons 1–8, and the top part of the screen for Select.
