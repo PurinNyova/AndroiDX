@@ -1,20 +1,12 @@
 # DXRoid
 
 > [!WARNING]
-> **This project uses AI in its development.** If you are against AI-assisted development, please leave this page.
+> **Heads up: this project uses AI tools during development.** If that bothers you, this isn't the repo for you.
 
 > [!CAUTION]
-> **Disclaimer.** This is an unofficial, non-commercial interoperability project. It is not affiliated with,
-> endorsed by, or sponsored by the game's developer or publisher. All trademarks and game content belong to
-> their respective owners. This repository contains **no** game files, binaries, keys or assets, and none will
-> be provided. You need your own legally obtained copy, and you are responsible for following the laws and
-> licence terms that apply to you. The software is provided "as is", without warranty of any kind (see
-> `LICENSE`). Rights holders with concerns can open an issue, and the content will be reviewed and taken down
-> if appropriate.
+> **Disclaimer.** Unofficial, non-commercial interoperability project. Not affiliated with, endorsed by, or sponsored by the game's developer or publisher. All trademarks and game content belong to their respective owners. There are **no** game files, binaries, keys or assets here, and nobody's going to hand them to you either. You need your own legally obtained copy, and it's on you to follow whatever laws and licence terms apply. Software is provided "as is", no warranty (see `LICENSE`). If you're a rights holder with concerns, open an issue and we'll review and take things down if needed.
 
-This project runs a Unity arcade game's original managed DLLs and **your own** game data on the stock Unity
-2018.4.7f1 Android player. It contains no game files, and it does not recompile or decompile the game.
-License: GPL-3.0. See `THIRD_PARTY_NOTICES.md` for the code taken from upstream projects (LGPL-2.1 and GPL-3).
+This gets the original managed DLLs of a Unity arcade game running against **your own** game data on a stock Unity 2018.4.7f1 Android player. Nothing game-related ships with it, and nothing gets decompiled or recompiled. Licence is GPL-3.0; `THIRD_PARTY_NOTICES.md` lists code borrowed from upstream projects (LGPL-2.1 and GPL-3).
 
 ## Playability tracker
 
@@ -51,8 +43,7 @@ pwsh -File tools\assemble_apk.ps1 -Abi x86 -Out work\apk\port-x86.apk           
 pwsh -File tools\push_boot_data.ps1                                                     # StreamingAssets subset -> device
 ```
 
-The game root on the device is the app's external files folder, `Android/data/<package>/files/game`. It holds
-the game's ini file, `options/`, `<Game>_Data/StreamingAssets`, and `Errorlog/`.
+On the device, the game root is the app's external files folder, `Android/data/<package>/files/game`. That's where the ini file, `options/`, `<Game>_Data/StreamingAssets` and `Errorlog/` live.
 
 ## Layout
 
@@ -66,4 +57,4 @@ the game's ini file, `options/`, `<Game>_Data/StreamingAssets`, and `Errorlog/`.
 | `tools/*.py` | data, bundle and shader retargeting |
 | `docs/` | P/Invoke diff and shader spike notes |
 
-Never commit `work/` (it holds derived game data), game DLLs, keychips, or APKs.
+Don't commit anything from `work/` (it holds derived game data), game DLLs, keychips, or APKs.
