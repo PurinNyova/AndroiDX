@@ -59,6 +59,7 @@ namespace PortRuntime
         public static void Update()
         {
             Sample();
+            PortMods.Init(); // one-shot: boots the MelonLoader mod stack (AquaMai) if deployed
             var tp = InputManager.TpNow;
             if (tp != null && tp.Length > 0)
                 tp[0] |= _touch;

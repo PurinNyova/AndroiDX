@@ -42,6 +42,12 @@ Copy-Item "$Package\Sinmai_Data\Managed\*.dll" "$data\Managed"
 Copy-Item "$unity\Variations\mono\Managed\*.dll" "$data\Managed" -Force
 Copy-Item "$root\work\patched-managed\*.dll" "$data\Managed" -Force
 Copy-Item "$root\src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll" "$data\Managed" -Force
+# System.Drawing: replace the stock GDI+ assembly with our managed stub. The stock one
+# needs libgdiplus.so, which Android does not have, and Color statics die at first use
+# (MelonLoader's logger). The game itself never uses System.Drawing.
+$sdStub = "$root\src\SDStub\bin\Release\net472\System.Drawing.dll"
+if (!(Test-Path $sdStub)) { throw "System.Drawing stub not built: $sdStub (dotnet build src\SDStub\System.Drawing.csproj -c Release)" }
+Copy-Item $sdStub "$data\Managed\System.Drawing.dll" -Force
 # Mono runtime config (machine.config etc.), taken from the game's own MonoBleedingEdge.
 Copy-Item "$Package\MonoBleedingEdge\etc" "$data\Managed\etc" -Recurse
 

@@ -1,0 +1,15 @@
+# Starter AquaMai config for the Android port. AquaMai rewrites this file into its
+# canonical (fully commented) form at the first successful boot; edit it there.
+Version = "2.5"
+
+[General]
+Locale = "en"
+
+# Touch actions map to ring buttons in menus (A1..A8 -> Button01..Button08,
+# long-push on the center sensors C1/C2 = Select).
+[GameSystem.TouchToButtonInput]
+
+# The default-on Windows crash reporter must not run on Android: it extracts
+# AquaMai.ErrorReport.exe and Process.Starts it when the game reports an error.
+[Utils.ShowErrorLog]
+Disabled = true

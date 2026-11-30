@@ -32,6 +32,12 @@ namespace PortRuntime
             get { return Data; }
         }
 
+        // The resolved game root (null on non-Android), for PortMods.
+        internal static string GameRoot
+        {
+            get { return Root; }
+        }
+
         // Patched into the start of MAI2System.Config.initialize: the game opens "mai2.ini" and other files
         // relative to the working directory, which is the Package folder on PC but "/" on Android.
         public static void Init()

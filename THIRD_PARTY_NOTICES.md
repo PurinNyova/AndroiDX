@@ -18,4 +18,11 @@ This project is GPL-3.0-only (see `LICENSE`). It contains no SEGA, Unity, CRI or
 | [mimiaomc/maimai-linux](https://github.com/mimiaomc/maimai-linux) | `9cd61c76803c9b4c2978564552f5fba195cbe679` | LGPL-2.1 (used here under GPL-3.0 via LGPL §3) | native shims (CRI audio/video, HCA, QR, PreLoad), shader conversion tooling |
 | [kyarameru0/KanadeDX-Oniimai](https://github.com/kyarameru0/KanadeDX-Oniimai) | `888e370fd990bdf1a1fc5ed7895bcec98bcd293b` | GPL-3.0-only | input latch, Aime flow, display geometry, Oniimai USB controller support |
 
+## Runtime-deployed third-party binaries (copied from the user's own install by `tools/deploy_mod_stack.ps1`; never committed)
+
+| Component | Upstream | License | Local modification |
+|---|---|---|---|
+| `MelonLoader.dll` + net35 stack (`0Harmony`, `MonoMod.RuntimeDetour`, `MonoMod.Utils`, `Tomlet`, `ValueTupleBridge`, `Mono.Cecil*`, `AssetsTools.NET`, `AssetRipper.VersionUtilities`, `bHapticsLib`, `IndexRange`, `WebSocketDotNet`, `Newtonsoft.Json`) | [LavaGang/MelonLoader](https://github.com/LavaGang/MelonLoader) v0.6.4 | Apache-2.0 (HarmonyX: MIT; MonoMod: MIT; Tomlet: MIT) | none. The port invokes its managed members directly (`src/PortRuntime/PortMods.cs`) instead of its native bootstrap, which cannot run on Android. |
+| `AquaMai.dll` | [MuNET-OSS/AquaMai](https://github.com/MuNET-OSS/AquaMai) (Apache-2.0) | Apache-2.0 | the staged copy gets `AquaMai.AquaMai::SetConsoleOutputCP` (a `kernel32.dll` P/Invoke that is the first statement of `OnInitializeMelon`) replaced with `return false`, by `tools/patch_aquamai.cs`, because the call throws `DllNotFoundException` on Android. |
+
 `clHCA` (inside maimai-linux) credits nyaga, kode54, bnnm and Youjose. Keep those credits when it's copied in.
