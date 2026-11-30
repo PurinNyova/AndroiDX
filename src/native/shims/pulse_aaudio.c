@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Android audio sink for upstream maimai-linux cri_audio.c, which plays through dlopen("libpulse-simple.so.0").
-// CMake compiles cri_audio.c with -Ddlopen=port_dlopen (and dlsym/dlclose), so that one dlopen gets a fake
-// libpulse-simple whose pa_simple_* run on AAudio. Both writes block, so upstream's mixer pacing is unchanged.
+// port_redirect.c routes that dlopen here: a fake libpulse-simple whose pa_simple_* run on AAudio.
+// Both writes block, so upstream's mixer pacing is unchanged.
 #include <aaudio/AAudio.h>
 #include <android/log.h>
-#include <dlfcn.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,19 +81,9 @@ static void fake_free(void *h) {
     free(p);
 }
 
-static char fake_pulse; // handle identity only
-
-void *port_dlopen(const char *file, int flags) {
-    if (file && strcmp(file, "libpulse-simple.so.0") == 0) return &fake_pulse;
-    return dlopen(file, flags);
-}
-
-void *port_dlsym(void *h, const char *sym) {
-    if (h != &fake_pulse) return dlsym(h, sym);
+void *pulse_fake_sym(const char *sym) {
     if (strcmp(sym, "pa_simple_new") == 0) return (void *)fake_new;
     if (strcmp(sym, "pa_simple_write") == 0) return (void *)fake_write;
     if (strcmp(sym, "pa_simple_free") == 0) return (void *)fake_free;
     return NULL;
 }
-
-int port_dlclose(void *h) { return h == &fake_pulse ? 0 : dlclose(h); }

@@ -31,10 +31,12 @@ add_library(cri_mana_vpx SHARED ${UPSTREAM}/cri_mana_vpx.c)
 add_library(cri_ware_unity SHARED ${UPSTREAM}/cri_ware_unity.c ${UPSTREAM}/cri_audio.c ${UPSTREAM}/cri_video.c ${UPSTREAM}/clHCA.c)
 target_include_directories(cri_ware_unity PRIVATE ${UPSTREAM})
 if(ANDROID)
-  # Upstream's mixer outputs via dlopen("libpulse-simple.so.0"); route that one dlopen to an AAudio sink.
-  target_sources(cri_ware_unity PRIVATE shims/pulse_aaudio.c)
-  set_source_files_properties(${UPSTREAM}/cri_audio.c PROPERTIES COMPILE_DEFINITIONS "dlopen=port_dlopen;dlsym=port_dlsym;dlclose=port_dlclose")
-  target_link_libraries(cri_ware_unity PRIVATE aaudio)
+  # Upstream loads libpulse-simple (audio out) and libvpx (VP9) with dlopen and logs to /tmp: port_redirect.c
+  # answers those with an AAudio sink, a MediaCodec decoder and logcat.
+  target_sources(cri_ware_unity PRIVATE shims/port_redirect.c shims/pulse_aaudio.c shims/vpx_mediacodec.c)
+  set_source_files_properties(${UPSTREAM}/cri_audio.c ${UPSTREAM}/cri_video.c ${UPSTREAM}/cri_ware_unity.c PROPERTIES
+    COMPILE_DEFINITIONS "dlopen=port_dlopen;dlsym=port_dlsym;dlclose=port_dlclose;fopen=port_fopen")
+  target_link_libraries(cri_ware_unity PRIVATE aaudio mediandk)
 endif()
 # Fallback only: the plan replaces amdaemon_api with the managed AMDaemon.NET fake.
 add_library(amdaemon_api SHARED ${UPSTREAM}/amdaemon_api.c)
