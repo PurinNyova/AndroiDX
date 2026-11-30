@@ -22,10 +22,18 @@ namespace System.Drawing
             _r = r; _g = g; _b = b; _a = a;
         }
 
+        public static readonly Color Empty = default(Color);
+
         public byte A { get { return _a; } }
         public byte R { get { return _r; } }
         public byte G { get { return _g; } }
         public byte B { get { return _b; } }
+        public bool IsEmpty { get { return _a == 0 && _r == 0 && _g == 0 && _b == 0; } }
+
+        public int ToArgb()
+        {
+            return (_a << 24) | (_r << 16) | (_g << 8) | _b;
+        }
 
         public static Color FromArgb(int argb)
         {
@@ -89,5 +97,16 @@ namespace System.Drawing
         public static Color Red { get { return new Color(255, 0, 0, 255); } }
         public static Color White { get { return new Color(255, 255, 255, 255); } }
         public static Color Yellow { get { return new Color(255, 255, 0, 255); } }
+
+        // Common additional named colors for third-party MelonLoader mods.
+        public static Color Transparent { get { return new Color(255, 255, 255, 0); } }
+        public static Color Blue { get { return new Color(0, 0, 255, 255); } }
+        public static Color Gold { get { return new Color(255, 215, 0, 255); } }
+        public static Color Gray { get { return new Color(128, 128, 128, 255); } }
+        public static Color Green { get { return new Color(0, 128, 0, 255); } }
+        public static Color Orange { get { return new Color(255, 165, 0, 255); } }
+        public static Color Pink { get { return new Color(255, 192, 203, 255); } }
+        public static Color Purple { get { return new Color(128, 0, 128, 255); } }
+        public static Color Silver { get { return new Color(192, 192, 192, 255); } }
     }
 }

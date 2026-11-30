@@ -174,7 +174,20 @@ namespace PortRuntime
             }
             _lastTouch = _touch;
             _lastSelect = _select;
+
+            // What the game actually sees per ring button (JvsSwitch state), independent of our key feed.
+            if (cfg.InputTrace && IO.MechaManager.IsInitialized)
+            {
+                uint raw = 0;
+                for (int i = 0; i < 8; i++)
+                    if (IO.MechaManager.Jvs.GetRawState(JvsButtonID.Button1_1P + i)) raw |= 1u << i;
+                if (raw != _lastRaw)
+                    UnityEngine.Debug.Log("[PortInput] jvsRaw=0x" + raw.ToString("x2") + " fed=0x" + _buttons.ToString("x2"));
+                _lastRaw = raw;
+            }
         }
+
+        private static uint _lastRaw;
 
         private static void EnsureKeyMap()
         {

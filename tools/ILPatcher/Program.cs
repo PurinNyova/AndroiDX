@@ -173,6 +173,16 @@ internal static class Program
             }
             Console.WriteLine($"{AssemblyCSharp}: ConfirmEntry unused-button skip (-30 s / fast) disabled");
 
+            // Ring buttons are normally-closed on the cabinet (JvsButtonTable Invert=1): pressed = IsOn ? HasOffNow : true.
+            // The fake AMDaemon reports IsOn=false, so every ring button read as held forever (no new presses, auto-repeat).
+            // Store invert=false so only PortInput's substitute key drives them (what AquaMai's KeyMap does when IO4 is off).
+            var jvsCtor = cs.MainModule.GetType("IO.Jvs/JvsSwitch").Methods.Single(m => m.IsConstructor && !m.IsStatic);
+            var invLoads = jvsCtor.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldarg_S && i.Operand is ParameterDefinition p
+                && p.Name == "invert" && i.Next.OpCode == OpCodes.Stfld && ((FieldReference)i.Next.Operand).Name == "_invert").ToList();
+            Expect(invLoads.Count, 1, "JvsSwitch::.ctor _invert = invert sites");
+            jvsCtor.Body.GetILProcessor().Replace(invLoads[0], Instruction.Create(OpCodes.Ldc_I4_0));
+            Console.WriteLine($"{AssemblyCSharp}: JvsSwitch invert forced off");
+
             NormalizePe(cs.MainModule);
             Write(cs, outDir);
             Console.WriteLine($"{AssemblyCSharp}: written as AnyCPU IL-only");
@@ -397,6 +407,12 @@ internal static class Program
                         throw new InvalidOperationException("ConfirmEntry::" + lambdaName + " is not the patched return-false body");
                 }
 
+                var jvsCtor = module.GetType("IO.Jvs/JvsSwitch")?.Methods.SingleOrDefault(m => m.IsConstructor && !m.IsStatic)
+                    ?? throw new InvalidOperationException("IO.Jvs/JvsSwitch::.ctor not found");
+                if (!jvsCtor.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.OpCode == OpCodes.Stfld
+                        && ((FieldReference)i.Next.Operand).Name == "_invert"))
+                    throw new InvalidOperationException("JvsSwitch::.ctor does not store _invert = false");
+
                 var awake = module.GetType("Main.GameMainObject")?.Methods.SingleOrDefault(m => m.Name == "Awake");
                 string logState = "unknown";
                 if (awake != null)
@@ -406,7 +422,7 @@ internal static class Program
                     else if (awake.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled"))
                         logState = "default";
                 }
-                lines.Add($"Checks {AssemblyCSharp}: Config.Init/AfterConfig/!clear, MaintenanceTimer=ret, PortInput.Update/GetKey, ConfirmEntry skip lambdas off, unity.log={logState}");
+                lines.Add($"Checks {AssemblyCSharp}: Config.Init/AfterConfig/!clear, MaintenanceTimer=ret, PortInput.Update/GetKey, ConfirmEntry skip lambdas off, JvsSwitch invert off, unity.log={logState}");
             }
             else if (name == AssemblyCSharpFirstpass)
             {
