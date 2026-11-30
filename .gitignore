@@ -1,0 +1,6 @@
+bin/
+obj/
+work/
+upstream/
+*.apk
+__pycache__/

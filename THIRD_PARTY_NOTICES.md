@@ -1,0 +1,19 @@
+# Third-party notices
+
+This project is GPL-3.0-only (see `LICENSE`). It contains no SEGA, Unity, CRI or other proprietary game files; users supply their own dump.
+
+## Copied / adapted code
+
+| Our file | Upstream | Commit | License | Changes |
+|---|---|---|---|---|
+| `src/native/input_state.h` | [kyarameru0/KanadeDX-Oniimai](https://github.com/kyarameru0/KanadeDX-Oniimai) `app/src/main/cpp/input_state.h` | `888e370fd990bdf1a1fc5ed7895bcec98bcd293b` | GPL-3.0-only | none |
+| `src/native/tests/input_state_test.cpp` | same repo, `tests/native_state_test.cpp` (InputState cases, lines 331–374 and 511–540) | same | GPL-3.0-only | extracted into a standalone `main()`, CHECK prints the failing line |
+
+## Reference upstreams (cloned into `upstream/`, not committed)
+
+| Repo | Commit | License | Planned use |
+|---|---|---|---|
+| [mimiaomc/maimai-linux](https://github.com/mimiaomc/maimai-linux) | `9cd61c76803c9b4c2978564552f5fba195cbe679` | LGPL-2.1 (used here under GPL-3.0 via LGPL §3) | native shims (CRI audio/video, HCA, QR, PreLoad), shader conversion tooling |
+| [kyarameru0/KanadeDX-Oniimai](https://github.com/kyarameru0/KanadeDX-Oniimai) | `888e370fd990bdf1a1fc5ed7895bcec98bcd293b` | GPL-3.0-only | input latch, Aime flow, display geometry, Oniimai USB controller support |
+
+`clHCA` (inside maimai-linux) credits nyaga, kode54, bnnm and Youjose. Keep those credits when it's copied in.

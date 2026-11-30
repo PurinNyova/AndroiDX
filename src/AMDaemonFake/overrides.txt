@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Members skipped by tools/ApiSkeletonGen so a hand-written partial can define them.
+# One entry per line, exactly: Namespace.Type::Member
+# Example:
+#   AMDaemon.System::get_KeychipId
+#   AMDaemon.Network::get_Property
+# Use `::*` to skip every member of a type.
+# Property/event entries may use either the accessor name (get_X) or the member name (X).
+AMDaemon.Core::IsReady
+AMDaemon.AppImage::OptionMountRootPath
+AMDaemon.LazyCollection`1::*
+AMDaemon.CreditUnit::*
+AMDaemon.Credit::Players
+AMDaemon.NetworkProperty::*
+AMDaemon.NetworkTestInfo::IsCompleted
+AMDaemon.LanInstall::IsServer
+AMDaemon.Backup::GetRecordStatus

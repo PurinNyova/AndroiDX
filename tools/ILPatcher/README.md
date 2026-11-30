@@ -1,0 +1,118 @@
+# ILPatcher
+
+Small Mono.Cecil patcher for the maimai DX (SDEZ 1.65) managed DLLs, used by the
+Android re-host. It reads the game's `Managed` directory **read-only**, rewrites
+copies into an output directory, and verifies the result.
+
+## Patches
+
+| Method | Target assembly | What it does | Why |
+|---|---|---|---|
+| `a. StreamingAssetsPath` | `Assembly-CSharp.dll`, `Assembly-CSharp-firstpass.dll` | Rewrites every `call string UnityEngine.Application::get_streamingAssetsPath()` to `call string PortRuntime.PortPaths::get_StreamingAssetsPath()` | On Android the real getter returns a `jar:file://...` URL inside the APK, which `System.IO`/CRI cannot open. The game's data lives in an external folder instead. |
+| `b. DataPath` | `Assembly-CSharp.dll` | Rewrites every `call string UnityEngine.Application::get_dataPath()` to `call string PortRuntime.PortPaths::get_DataPath()` | Same reason: `dataPath` points inside the APK on Android. |
+| `d. Config init` | `Assembly-CSharp.dll` | Calls `PortPaths.Init()` at the start of `MAI2System.Config::initialize` and `PortPaths.AfterConfig(this)` before each `ret`; replaces its single `IniFile.clear()` call with `pop` | Init sets the working directory to the game root. The game parses `mai2.ini` and then wipes it with `clear()`, which leaves `Target=1` (`Y:/SDEZ/...` paths). maimai-linux RETs `clear()` at runtime; we drop the one call instead. |
+| `e. Logging` | `Assembly-CSharp.dll` | `GameMainObject::Awake` `set_logEnabled(false)` → `true` | Bring-up only (marked `shortcut:`). |
+| `f. Opening hours` | `Assembly-CSharp.dll` | Default closing time becomes `dontClose=true`; `MaintenanceTimer::Execute` returns at once; ctor `int.MaxValue` sentinels → 1e9 | No 04:00–07:00 maintenance window or closing time on a phone. Without Execute the `int.MaxValue` sentinel overflows `RemainingMinutes` and the game reports "closed". |
+| `c. NormalizePe` | `Assembly-CSharp.dll` | Emits AnyCPU IL-only: `Architecture = I386`, `Attributes = ILOnly`, clears `Required32Bit`/`Preferred32Bit` | The shipped `Assembly-CSharp.dll` is an x64 PE32+ image with COR20 flags `0x0` (machine `0x8664`). Cecil can read it, but the Android Mono player needs a normal AnyCPU IL-only image (machine `0x14c`, COR flags `0x1`). |
+
+`PortRuntime.dll` (built from `src/PortRuntime`) is copied next to the patched
+assemblies. On Android it returns `<root>/StreamingAssets` / `<root>` where root
+is the first existing of `MAIMAI_PORT_ROOT`, `/sdcard/Android/data/<Application.identifier>/files/game`,
+or `persistentDataPath + "/game"`. On any other platform it returns the original
+Unity values, so the same patched DLLs still run on PC.
+
+The PortRuntime reference is added with `module.ImportReference` (proper
+`AssemblyRef` entry); the assembly name/version of the patched DLLs is preserved.
+There is no strong-name signing in this install.
+
+### Call-site counts
+
+Counts are IL call instructions, not metadata rows. The game has exactly one
+`MemberRef` per `Application` getter, but many call instructions:
+
+| Sites | Assembly | Getter |
+|---|---|---|
+| 10 | `Assembly-CSharp.dll` | `get_streamingAssetsPath` |
+| 18 | `Assembly-CSharp.dll` | `get_dataPath` |
+| 1 | `Assembly-CSharp-firstpass.dll` | `get_streamingAssetsPath` |
+
+In firstpass, CRI code calls its own `CriWare::get_streamingAssetsPath()` wrapper;
+only that wrapper calls `Application` directly, so the single replacement there
+redirects all CRI users. Replacing only one call in `Assembly-CSharp` would leave
+nine `jar:` call sites behind, which is why all of them are patched. Each patch
+still asserts its exact count and exits non-zero on drift.
+
+## Build
+
+```powershell
+# PortRuntime references the game's UnityEngine.CoreModule.dll (Private=false, never copied)
+dotnet build "D:\Games\maimai165\android-port\src\PortRuntime\PortRuntime.csproj" -c Release
+
+dotnet build "D:\Games\maimai165\android-port\tools\ILPatcher\ILPatcher.csproj" -c Release
+```
+
+`PortRuntime.csproj` defaults `MAIMAI_MANAGED_DIR` to this install; override with
+`-p:MAIMAI_MANAGED_DIR=<path>` for another one.
+
+## Run
+
+```powershell
+dotnet "D:\Games\maimai165\android-port\tools\ILPatcher\bin\Release\net10.0\ILPatcher.dll" `
+  "D:\Games\maimai165\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package\Sinmai_Data\Managed" `
+  "D:\Games\maimai165\android-port\work\patched-managed" `
+  "D:\Games\maimai165\android-port\src\PortRuntime\bin\Release\net472\PortRuntime.dll"
+```
+
+Output:
+
+```
+Assembly-CSharp.dll: streamingAssetsPath=10, dataPath=18
+Assembly-CSharp.dll: written as AnyCPU IL-only
+Assembly-CSharp-firstpass.dll: streamingAssetsPath=1
+copied PortRuntime.dll -> D:\Games\maimai165\android-port\work\patched-managed
+```
+
+## Verify
+
+```powershell
+dotnet "D:\Games\maimai165\android-port\tools\ILPatcher\bin\Release\net10.0\ILPatcher.dll" `
+  --verify "D:\Games\maimai165\android-port\work\patched-managed"
+```
+
+Output:
+
+```
+Assembly-CSharp-firstpass.dll: methods=1807, unity.streaming=0, unity.data=0, port.streaming=1, port.data=0
+Assembly-CSharp.dll: methods=22961, unity.streaming=0, unity.data=0, port.streaming=10, port.data=18
+PortRuntime.dll: methods=4, unity.streaming=1, unity.data=1, port.streaming=0, port.data=0
+PE Assembly-CSharp.dll: machine=0x14c, corflags=0x1 (ILONLY, AnyCPU)
+OK: 3 assemblies loaded, 23572 method bodies read; patches verified. ILVerify not installed, skipped.
+```
+
+`--verify` checks: every DLL in the output dir loads with Cecil and every method
+body is readable; zero remaining `Application.get_streamingAssetsPath` /
+`get_dataPath` calls in the patched assemblies; the exact PortPaths call counts;
+and the PE machine/COR20 flags of `Assembly-CSharp.dll` read from the raw PE
+header (not just Cecil's view). `ILVerify` is not installed, so that optional
+check is skipped.
+
+## Output files
+
+Only changed assemblies plus runtime support are written:
+
+```
+work/patched-managed/
+  Assembly-CSharp.dll
+  Assembly-CSharp-firstpass.dll
+  PortRuntime.dll
+```
+
+## Future patches
+
+Add each one as a separate method in `Program.cs` (with its own expected count
+and verify assertion) and call it from `Patch`:
+
+- touch input injection
+- Cake / RemoveEncryption
+- hardware method stubs
+- screen resolution

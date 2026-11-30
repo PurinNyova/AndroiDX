@@ -1,0 +1,402 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+namespace ILPatcher;
+
+internal static class Program
+{
+    private const string ApplicationType = "UnityEngine.Application";
+    private const string PortPathsType = "PortRuntime.PortPaths";
+    private const string AssemblyCSharp = "Assembly-CSharp.dll";
+    private const string AssemblyCSharpFirstpass = "Assembly-CSharp-firstpass.dll";
+
+    // IL call sites, not metadata MemberRefs: the game has one Application
+    // MemberRef per getter but many call instructions. Counts guard against
+    // the game DLL changing underneath the patch.
+    private const int CsStreamingSites = 10;
+    private const int CsDataSites = 18;
+    private const int FpStreamingSites = 1;
+
+    private static int Main(string[] args)
+    {
+        try
+        {
+            if (args.Length == 2 && args[0] == "--verify")
+            {
+                Verify(args[1]);
+                return 0;
+            }
+
+            if (args.Length != 3)
+            {
+                Console.Error.WriteLine("usage: ILPatcher <ManagedDir> <OutDir> <PortRuntime.dll>");
+                Console.Error.WriteLine("       ILPatcher --verify <OutDir>");
+                return 2;
+            }
+
+            Patch(args[0], args[1], args[2]);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("ERROR: " + ex.Message);
+            return 1;
+        }
+    }
+
+    private static void Patch(string managedDir, string outDir, string portRuntimePath)
+    {
+        managedDir = Path.GetFullPath(managedDir);
+        outDir = Path.GetFullPath(outDir);
+        portRuntimePath = Path.GetFullPath(portRuntimePath);
+
+        if (string.Equals(managedDir.TrimEnd('\\', '/'), outDir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("OutDir must not be the game's ManagedDir");
+
+        Directory.CreateDirectory(outDir);
+
+        var resolver = new DefaultAssemblyResolver();
+        resolver.AddSearchDirectory(managedDir);
+
+        using var portAsm = AssemblyDefinition.ReadAssembly(portRuntimePath,
+            new ReaderParameters { AssemblyResolver = resolver, ReadWrite = false, InMemory = true });
+        var portType = portAsm.MainModule.GetType(PortPathsType)
+            ?? throw new InvalidOperationException(PortPathsType + " not found in " + portRuntimePath);
+
+        using (var cs = Load(Path.Combine(managedDir, AssemblyCSharp), resolver))
+        {
+            var stream = cs.MainModule.ImportReference(FindGetter(portType, "get_StreamingAssetsPath"));
+            var data = cs.MainModule.ImportReference(FindGetter(portType, "get_DataPath"));
+
+            int s = ReplaceApplicationCalls(cs.MainModule, "get_streamingAssetsPath", stream);
+            int d = ReplaceApplicationCalls(cs.MainModule, "get_dataPath", data);
+            Expect(s, CsStreamingSites, AssemblyCSharp + ": get_streamingAssetsPath sites");
+            Expect(d, CsDataSites, AssemblyCSharp + ": get_dataPath sites");
+            Console.WriteLine($"{AssemblyCSharp}: streamingAssetsPath={s}, dataPath={d}");
+
+            var init = portType.Methods.Single(m => m.Name == "Init" && m.IsStatic && m.Parameters.Count == 0);
+            var cfgInit = cs.MainModule.GetType("MAI2System.Config")?.Methods.SingleOrDefault(m => m.Name == "initialize")
+                ?? throw new InvalidOperationException("MAI2System.Config::initialize not found");
+            cfgInit.Body.GetILProcessor().InsertBefore(cfgInit.Body.Instructions[0],
+                Instruction.Create(OpCodes.Call, cs.MainModule.ImportReference(init)));
+            // The game wipes the freshly parsed mai2.ini with IniFile.clear(), so every key falls back to cabinet
+            // defaults (Target=1 -> Y:/SDEZ paths). maimai-linux RETs clear() at runtime; we drop the one call instead.
+            var clears = cfgInit.Body.Instructions.Where(i => i.OpCode == OpCodes.Callvirt && i.Operand is MethodReference r
+                && r.Name == "clear" && r.DeclaringType.FullName == "MAI2System.IniFile").ToList();
+            Expect(clears.Count, 1, "Config::initialize IniFile.clear() sites");
+            clears[0].OpCode = OpCodes.Pop; clears[0].Operand = null;
+            Console.WriteLine($"{AssemblyCSharp}: IniFile.clear() removed from MAI2System.Config::initialize");
+
+            var after = cs.MainModule.ImportReference(portType.Methods.Single(m => m.Name == "AfterConfig"));
+            var il = cfgInit.Body.GetILProcessor();
+            foreach (var ret in cfgInit.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToList())
+            {
+                // Retarget the ret so branches to it run the diagnostic too.
+                ret.OpCode = OpCodes.Ldarg_0; ret.Operand = null;
+                il.InsertAfter(ret, Instruction.Create(OpCodes.Ret));
+                il.InsertAfter(ret, Instruction.Create(OpCodes.Call, after));
+            }
+            Console.WriteLine($"{AssemblyCSharp}: PortPaths.Init()/AfterConfig() injected into MAI2System.Config::initialize");
+
+            // shortcut: Unity logging is forced on for bring-up (the game disables it in Awake); make it a build option before release.
+            var awake = cs.MainModule.GetType("Main.GameMainObject").Methods.Single(m => m.Name == "Awake");
+            var logOff = awake.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled").ToList();
+            Expect(logOff.Count, 1, "GameMainObject::Awake set_logEnabled(false) sites");
+            logOff[0].OpCode = OpCodes.Ldc_I4_1;
+            Console.WriteLine($"{AssemblyCSharp}: Unity logging kept enabled");
+
+            // A phone has no opening hours: default closing time (reset on every boot, since the AMDaemon fake has no
+            // backup store) becomes "don't close", and the 04:00-07:00 server-maintenance/auto-reboot timer never runs.
+            var clearLambda = cs.MainModule.GetType("Manager.BackupClosingTime/BackupClosingTimeRecord/<>c").Methods.Single(m => m.Name == "<clear>b__4_0");
+            var dontClose = clearLambda.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is FieldReference f && f.Name == "dontClose").ToList();
+            Expect(dontClose.Count, 1, "BackupClosingTimeRecord clear() dontClose=false sites");
+            dontClose[0].OpCode = OpCodes.Ldc_I4_1;
+            var maintExec = cs.MainModule.GetType("Manager.Operation.MaintenanceTimer").Methods.Single(m => m.Name == "Execute");
+            maintExec.Body.GetILProcessor().InsertBefore(maintExec.Body.Instructions[0], Instruction.Create(OpCodes.Ret));
+            // Execute normally overwrites the ctor's int.MaxValue sentinels; left alone, RemainingMinutes = (MaxValue+59)/60 overflows to "closed".
+            var maintCtor = cs.MainModule.GetType("Manager.Operation.MaintenanceTimer").Methods.Single(m => m.Name == ".ctor");
+            var sentinels = maintCtor.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldc_I4 && (int)i.Operand == int.MaxValue).ToList();
+            Expect(sentinels.Count, 2, "MaintenanceTimer::.ctor int.MaxValue sentinels");
+            foreach (var sentinel in sentinels) sentinel.Operand = 1_000_000_000;
+            Console.WriteLine($"{AssemblyCSharp}: closing time defaults to never; MaintenanceTimer disabled");
+
+            // Touch input: feed Android touches into the dummy touch panel each frame, and A1..A8 into the ring buttons.
+            var portInput = portAsm.MainModule.GetType("PortRuntime.PortInput")
+                ?? throw new InvalidOperationException("PortRuntime.PortInput not found in " + portRuntimePath);
+            var gmUpdate = cs.MainModule.GetType("Main.GameMain").Methods.Single(m => m.Name == "Update");
+            var tpUpdate = gmUpdate.Body.Instructions.Where(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference r
+                && r.Name == "UpdateTouchPanel" && r.DeclaringType.FullName == "Manager.InputManager").ToList();
+            Expect(tpUpdate.Count, 1, "GameMain::Update InputManager.UpdateTouchPanel() sites");
+            gmUpdate.Body.GetILProcessor().InsertBefore(tpUpdate[0],
+                Instruction.Create(OpCodes.Call, cs.MainModule.ImportReference(portInput.Methods.Single(m => m.Name == "Update"))));
+            var getKey = cs.MainModule.GetType("DebugInput").Methods.Single(m => m.Name == "GetKey");
+            Expect(getKey.Body.Instructions.Count, 2, "DebugInput::GetKey stub body (ldc.i4.0; ret) instructions");
+            getKey.Body.Instructions.Clear();
+            var gk = getKey.Body.GetILProcessor();
+            gk.Append(Instruction.Create(OpCodes.Ldarg_0));
+            gk.Append(Instruction.Create(OpCodes.Call, cs.MainModule.ImportReference(portInput.Methods.Single(m => m.Name == "GetKey"))));
+            gk.Append(Instruction.Create(OpCodes.Ret));
+            Console.WriteLine($"{AssemblyCSharp}: PortInput.Update() before UpdateTouchPanel; DebugInput.GetKey -> PortInput.GetKey");
+
+            NormalizePe(cs.MainModule);
+            Write(cs, outDir);
+            Console.WriteLine($"{AssemblyCSharp}: written as AnyCPU IL-only");
+        }
+
+        string firstpassPath = Path.Combine(managedDir, AssemblyCSharpFirstpass);
+        if (!File.Exists(firstpassPath))
+            throw new FileNotFoundException("missing " + firstpassPath);
+
+        using (var fp = Load(firstpassPath, resolver))
+        {
+            var stream = fp.MainModule.ImportReference(FindGetter(portType, "get_StreamingAssetsPath"));
+            int s = ReplaceApplicationCalls(fp.MainModule, "get_streamingAssetsPath", stream);
+            Expect(s, FpStreamingSites, AssemblyCSharpFirstpass + ": get_streamingAssetsPath sites");
+            Console.WriteLine($"{AssemblyCSharpFirstpass}: streamingAssetsPath={s}");
+
+            Write(fp, outDir);
+        }
+
+        string portName = "PortRuntime.dll";
+        string portDest = Path.Combine(outDir, portName);
+        if (!string.Equals(Path.GetFullPath(portRuntimePath), portDest, StringComparison.OrdinalIgnoreCase))
+            File.Copy(portRuntimePath, portDest, true);
+        Console.WriteLine($"copied {portName} -> {outDir}");
+    }
+
+    private static AssemblyDefinition Load(string path, IAssemblyResolver resolver)
+    {
+        return AssemblyDefinition.ReadAssembly(path, new ReaderParameters
+        {
+            AssemblyResolver = resolver,
+            ReadWrite = false,
+            InMemory = true
+        });
+    }
+
+    private static MethodDefinition FindGetter(TypeDefinition type, string name)
+    {
+        foreach (var m in type.Methods)
+        {
+            if (m.Name == name && m.IsStatic && m.Parameters.Count == 0 && m.ReturnType.FullName == "System.String")
+                return m;
+        }
+        throw new InvalidOperationException(type.FullName + "." + name + " (static string getter) not found");
+    }
+
+    private static int ReplaceApplicationCalls(ModuleDefinition module, string getter, MethodReference replacement)
+    {
+        int count = 0;
+        foreach (var type in AllTypes(module.Types))
+        {
+            foreach (var method in type.Methods)
+            {
+                if (!method.HasBody)
+                    continue;
+
+                foreach (var ins in method.Body.Instructions)
+                {
+                    if (ins.OpCode.Code != Code.Call || ins.Operand is not MethodReference target)
+                        continue;
+
+                    if (target.DeclaringType.FullName == ApplicationType &&
+                        target.Name == getter &&
+                        target.Parameters.Count == 0)
+                    {
+                        ins.Operand = replacement;
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    private static void NormalizePe(ModuleDefinition module)
+    {
+        module.Architecture = TargetArchitecture.I386;
+        module.Attributes = (module.Attributes & ~(ModuleAttributes.Required32Bit | ModuleAttributes.Preferred32Bit))
+                            | ModuleAttributes.ILOnly;
+    }
+
+    private static void Write(AssemblyDefinition assembly, string outDir)
+    {
+        assembly.Write(Path.Combine(outDir, assembly.Name.Name + ".dll"),
+            new WriterParameters { WriteSymbols = false });
+    }
+
+    private static void Expect(int actual, int expected, string what)
+    {
+        if (actual != expected)
+            throw new InvalidOperationException($"{what}: expected {expected}, found {actual}");
+    }
+
+    private static IEnumerable<TypeDefinition> AllTypes(IEnumerable<TypeDefinition> types)
+    {
+        foreach (var type in types)
+        {
+            yield return type;
+            foreach (var nested in AllTypes(type.NestedTypes))
+                yield return nested;
+        }
+    }
+
+    private static void Verify(string outDir)
+    {
+        outDir = Path.GetFullPath(outDir);
+        if (!Directory.Exists(outDir))
+            throw new DirectoryNotFoundException(outDir);
+
+        var resolver = new DefaultAssemblyResolver();
+        resolver.AddSearchDirectory(outDir);
+
+        var files = Directory.GetFiles(outDir, "*.dll").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (files.Length == 0)
+            throw new InvalidOperationException("no DLLs in " + outDir);
+
+        bool sawCs = false, sawFp = false;
+        int methods = 0;
+        var lines = new List<string>();
+
+        foreach (var file in files)
+        {
+            string name = Path.GetFileName(file);
+            if (name == AssemblyCSharp) sawCs = true;
+            if (name == AssemblyCSharpFirstpass) sawFp = true;
+
+            using var module = ModuleDefinition.ReadModule(file, new ReaderParameters
+            {
+                AssemblyResolver = resolver,
+                ReadWrite = false,
+                InMemory = true
+            });
+
+            int origStream = 0, origData = 0, portStream = 0, portData = 0;
+
+            foreach (var type in AllTypes(module.Types))
+            {
+                foreach (var method in type.Methods)
+                {
+                    if (!method.HasBody)
+                        continue;
+
+                    // Touching Body/Instructions forces the body to be parsed.
+                    foreach (var ins in method.Body.Instructions)
+                    {
+                        if (ins.OpCode.Code != Code.Call || ins.Operand is not MethodReference mr)
+                            continue;
+
+                        if (mr.DeclaringType.FullName == ApplicationType)
+                        {
+                            if (mr.Name == "get_streamingAssetsPath") origStream++;
+                            else if (mr.Name == "get_dataPath") origData++;
+                        }
+                        else if (mr.DeclaringType.FullName == PortPathsType)
+                        {
+                            if (mr.Name == "get_StreamingAssetsPath") portStream++;
+                            else if (mr.Name == "get_DataPath") portData++;
+                        }
+                    }
+                    methods++;
+                }
+            }
+
+            lines.Add($"{name}: methods={CountMethods(module)}, unity.streaming={origStream}, unity.data={origData}, port.streaming={portStream}, port.data={portData}");
+
+            if (name == AssemblyCSharp)
+            {
+                Expect(origStream, 0, AssemblyCSharp + ": remaining get_streamingAssetsPath");
+                Expect(origData, 0, AssemblyCSharp + ": remaining get_dataPath");
+                Expect(portStream, CsStreamingSites, AssemblyCSharp + ": PortPaths.get_StreamingAssetsPath");
+                Expect(portData, CsDataSites, AssemblyCSharp + ": PortPaths.get_DataPath");
+                var first = module.GetType("MAI2System.Config").Methods.Single(m => m.Name == "initialize").Body.Instructions[0];
+                if (first.Operand is not MethodReference fr || fr.DeclaringType.FullName != PortPathsType || fr.Name != "Init")
+                    throw new InvalidOperationException("MAI2System.Config::initialize does not start with PortPaths.Init()");
+            }
+            else if (name == AssemblyCSharpFirstpass)
+            {
+                Expect(origStream, 0, AssemblyCSharpFirstpass + ": remaining get_streamingAssetsPath");
+                Expect(portStream, FpStreamingSites, AssemblyCSharpFirstpass + ": PortPaths.get_StreamingAssetsPath");
+            }
+        }
+
+        if (!sawCs) throw new InvalidOperationException(AssemblyCSharp + " not present in " + outDir);
+        if (!sawFp) throw new InvalidOperationException(AssemblyCSharpFirstpass + " not present in " + outDir);
+
+        var pe = ReadPe(Path.Combine(outDir, AssemblyCSharp));
+        if (pe.Machine != 0x14c)
+            throw new InvalidOperationException($"PE machine: expected 0x14c, found 0x{pe.Machine:x}");
+        if ((pe.CorFlags & 0x1) == 0)
+            throw new InvalidOperationException("COR20 flags missing ILONLY");
+        if ((pe.CorFlags & 0x2) != 0)
+            throw new InvalidOperationException("COR20 flags still set Required32Bit");
+        if ((pe.CorFlags & 0x10) != 0)
+            throw new InvalidOperationException("COR20 flags still set Preferred32Bit");
+
+        foreach (var line in lines)
+            Console.WriteLine(line);
+
+        Console.WriteLine($"PE {AssemblyCSharp}: machine=0x{pe.Machine:x}, corflags=0x{pe.CorFlags:x} (ILONLY, AnyCPU)");
+        Console.WriteLine($"OK: {files.Length} assemblies loaded, {methods} method bodies read; patches verified. ILVerify not installed, skipped.");
+    }
+
+    private static int CountMethods(ModuleDefinition module)
+    {
+        int n = 0;
+        foreach (var type in AllTypes(module.Types))
+            n += type.Methods.Count;
+        return n;
+    }
+
+    private static (ushort Machine, uint CorFlags) ReadPe(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var br = new BinaryReader(fs);
+
+        fs.Position = 0x3C;
+        int lfanew = br.ReadInt32();
+        fs.Position = lfanew;
+        if (br.ReadUInt32() != 0x00004550)
+            throw new InvalidDataException("not a PE file: " + path);
+
+        ushort machine = br.ReadUInt16();
+        ushort sections = br.ReadUInt16();
+        br.ReadUInt32(); // timestamp
+        br.ReadUInt32(); // symbol table
+        br.ReadUInt32(); // symbols
+        ushort optSize = br.ReadUInt16();
+        br.ReadUInt16(); // characteristics
+
+        long optStart = lfanew + 24;
+        fs.Position = optStart;
+        ushort magic = br.ReadUInt16();
+        int ddOff = magic == 0x20b ? 112 : 96;
+
+        fs.Position = optStart + ddOff + 14 * 8; // data directory 14 = CLI header
+        uint cliRva = br.ReadUInt32();
+        br.ReadUInt32(); // size
+
+        long secStart = optStart + optSize;
+        long fileOff = -1;
+        for (int i = 0; i < sections; i++)
+        {
+            fs.Position = secStart + i * 40;
+            br.ReadBytes(8); // name
+            uint vsize = br.ReadUInt32();
+            uint va = br.ReadUInt32();
+            uint rawSize = br.ReadUInt32();
+            uint rawPtr = br.ReadUInt32();
+
+            uint span = Math.Max(vsize, rawSize);
+            if (fileOff < 0 && cliRva >= va && cliRva < va + span)
+                fileOff = rawPtr + (cliRva - va);
+        }
+
+        if (fileOff < 0)
+            throw new InvalidDataException("CLI header RVA not mapped: " + path);
+
+        fs.Position = fileOff + 16;
+        uint corFlags = br.ReadUInt32();
+        return (machine, corFlags);
+    }
+}

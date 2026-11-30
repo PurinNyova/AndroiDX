@@ -1,0 +1,107 @@
+# Assemble a sideloadable APK from the stock Unity 2018.4.7f1 Android player + our converted data, without
+# the Unity editor or Gradle. Mono ARMv7 variant (the bring-up target in the plan).
+#   pwsh tools\assemble_apk.ps1 [-Package <game Package dir>] [-Out work\apk\maimai-port.apk]
+# Inputs (all produced by other tools, never read from the game folder directly except Managed BCL DLLs):
+#   work\apk-data\Data        tools/retarget_data.py
+#   work\patched-managed      tools/ILPatcher
+#   src\AMDaemonFake build    dotnet build -c Release
+#   work\out\armeabi-v7a      tools/build_native.ps1
+# The APK contains user-supplied game files: it is for the owner's device only, never distribute it.
+param(
+    [string]$Package = "$PSScriptRoot\..\..\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package",
+    [string]$Out = "$PSScriptRoot\..\work\apk\maimai-port.apk",
+    [string]$AppId = 'com.maimaiport.sdez',
+    [string]$Abi = 'armeabi-v7a'
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path "$PSScriptRoot\..").Path
+$unity = (Resolve-Path -LiteralPath "$root\work\unity-android\`$INSTDIR`$_59_").Path
+$var = "$unity\Variations\mono\Release"
+$bt = "$root\work\android-sdk\build-tools\34.0.0"
+$jar = "$root\work\android-sdk\platforms\android-28\android.jar"
+$stage = "$root\work\apk\stage"
+$Package = (Resolve-Path $Package).Path
+if ($stage.StartsWith($Package, 'OrdinalIgnoreCase')) { throw 'staging must be outside the game folder' }
+
+foreach ($p in "$root\work\apk-data\Data\level0", "$root\work\patched-managed\Assembly-CSharp.dll",
+    "$root\src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll", "$root\work\out\$Abi\libcri_ware_unity.so") {
+    if (-not (Test-Path -LiteralPath $p)) { throw "missing input: $p" }
+}
+
+Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+$data = "$stage\assets\bin\Data"
+New-Item -ItemType Directory -Force "$data\Managed", "$stage\lib\$Abi", "$stage\res" | Out-Null
+
+# 1. Data: retargeted serialized files + Android engine resources.
+Copy-Item "$root\work\apk-data\Data\*" $data -Recurse
+Copy-Item -LiteralPath "$unity\Data\unity default resources" "$data\unity default resources"
+
+# 2. Managed: game BCL/Unity DLLs (copied from the game, read-only), Unity's Android engine modules
+#    overriding the Windows ones, then our patched/fake assemblies on top.
+Copy-Item "$Package\Sinmai_Data\Managed\*.dll" "$data\Managed"
+Copy-Item "$unity\Variations\mono\Managed\*.dll" "$data\Managed" -Force
+Copy-Item "$root\work\patched-managed\*.dll" "$data\Managed" -Force
+Copy-Item "$root\src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll" "$data\Managed" -Force
+# Mono runtime config (machine.config etc.), taken from the game's own MonoBleedingEdge.
+Copy-Item "$Package\MonoBleedingEdge\etc" "$data\Managed\etc" -Recurse
+
+# 3. Native libs: Unity player + Mono, then our shims (Unity loads P/Invoke libs as lib<name>.so).
+Copy-Item "$var\Libs\$Abi\*.so" "$stage\lib\$Abi"
+Copy-Item "$var\MonoLibs\$Abi\*.so" "$stage\lib\$Abi"
+Copy-Item "$root\work\out\$Abi\*.so" "$stage\lib\$Abi"
+
+# 4. Java: Unity classes.jar (already contains UnityPlayerActivity) -> classes.dex
+& "$bt\d8.bat" --release --min-api 24 --lib $jar --output $stage "$var\Classes\classes.jar"
+if ($LASTEXITCODE) { throw 'd8 failed' }
+
+# 5. Manifest + resources
+$res = "$root\work\apk\res"; Remove-Item -Recurse -Force $res -ErrorAction SilentlyContinue
+Copy-Item -LiteralPath "$unity\Apk\res" $res -Recurse
+(Get-Content "$res\values\strings.xml" -Raw).Replace('Unity Player', 'maimai DX (port)') | Set-Content "$res\values\strings.xml"
+$manifest = "$root\work\apk\AndroidManifest.xml"
+@"
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$AppId" android:installLocation="auto">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28" />
+  <uses-feature android:glEsVersion="0x00030000" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+  <application android:theme="@style/UnityThemeSelector" android:icon="@mipmap/app_icon" android:label="@string/app_name"
+      android:extractNativeLibs="true" android:isGame="true">
+    <activity android:name="com.unity3d.player.UnityPlayerActivity" android:screenOrientation="portrait"
+        android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
+        android:launchMode="singleTask" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+    </activity>
+  </application>
+</manifest>
+"@ | Set-Content $manifest -Encoding utf8
+$flat = "$root\work\apk\res.zip"
+& "$bt\aapt2.exe" compile --dir $res -o $flat; if ($LASTEXITCODE) { throw 'aapt2 compile failed' }
+$base = "$root\work\apk\base.apk"
+& "$bt\aapt2.exe" link -o $base -I $jar --manifest $manifest $flat --auto-add-overlay; if ($LASTEXITCODE) { throw 'aapt2 link failed' }
+
+# 6. Add dex/assets/lib (assets stored uncompressed so Unity can mmap them), align, sign.
+$unsigned = "$root\work\apk\unsigned.apk"
+Copy-Item $base $unsigned -Force
+Push-Location $stage
+try {
+    7z a -tzip -mx=0 $unsigned assets | Out-Null
+    7z a -tzip -mx=5 $unsigned classes.dex lib | Out-Null
+} finally { Pop-Location }
+$aligned = "$root\work\apk\aligned.apk"
+& "$bt\zipalign.exe" -f -p 16 $unsigned $aligned; if ($LASTEXITCODE) { throw 'zipalign failed' }
+$ks = "$root\work\apk\debug.keystore"
+if (-not (Test-Path $ks)) {
+    $keytool = (Get-ChildItem "$env:ProgramFiles\Java\*\bin\keytool.exe", "$unity\Tools\OpenJDK\Windows\bin\keytool.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+    & $keytool -genkeypair -keystore $ks -storepass android -keypass android -alias port -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=maimai-port' 2>&1 | Out-Null
+}
+New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
+& "$bt\apksigner.bat" sign --ks $ks --ks-pass pass:android --key-pass pass:android --out $Out $aligned; if ($LASTEXITCODE) { throw 'apksigner failed' }
+& "$bt\apksigner.bat" verify $Out; if ($LASTEXITCODE) { throw 'apksigner verify failed' }
+"APK: $Out ($([math]::Round((Get-Item $Out).Length / 1MB)) MB)"
