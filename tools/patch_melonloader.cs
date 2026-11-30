@@ -66,5 +66,22 @@ foreach (var md in t.Methods)
 }
 
 if (patched == 0) throw new InvalidOperationException("no internal calls found - wrong file?");
+
+// MelonConsole writes to a native console (System.Console fallback outside Windows). On
+// Android that stdout pipe never gets drained and a write blocks the main thread; the
+// Windows repro shows the same path NREs when the writers are null. The port logs through
+// MelonLoader/Latest.log (MelonLogger.WriteLogToFile), so no-op the console writers.
+var consoleType = m.GetType("MelonLoader.Utils.MelonConsole")
+    ?? throw new InvalidOperationException("MelonLoader.Utils.MelonConsole not found");
+int silenced = 0;
+foreach (var md in consoleType.Methods)
+{
+    if (md.Name != "WriteLine" && md.Name != "Write" && md.Name != "Flush") continue;
+    md.Body = new MethodBody(md);
+    md.Body.GetILProcessor().Append(Instruction.Create(OpCodes.Ret));
+    silenced++;
+}
+Console.WriteLine($"silenced {silenced} MelonConsole write methods");
+
 m.Write(path);
 Console.WriteLine($"patched {patched} icalls ({skipped} skipped): " + path);
