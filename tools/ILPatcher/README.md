@@ -14,6 +14,7 @@ copies into an output directory, and verifies the result.
 | `e. Logging` | `Assembly-CSharp.dll` | `GameMainObject::Awake` `set_logEnabled(false)` → `true` (skipped with `--no-force-log`) | Bring-up diagnostics; pass `--no-force-log` for release builds. |
 | `f. Opening hours` | `Assembly-CSharp.dll` | Default closing time becomes `dontClose=true`; `MaintenanceTimer::Execute` returns at once; ctor `int.MaxValue` sentinels → 1e9 | No 04:00–07:00 maintenance window or closing time on a phone. Without Execute the `int.MaxValue` sentinel overflows `RemainingMinutes` and the game reports "closed". |
 | `g. Input` | `Assembly-CSharp.dll` | Calls `PortInput.Update()` before `InputManager.UpdateTouchPanel()` in `Main.GameMain::Update`; replaces `DebugInput::GetKey` body with `PortInput.GetKey` | Feeds Android touches (and optional external sub-frame input) into the dummy touch panel and maps ring/Select keys via `PortRuntime`. |
+| `h. Entry timer` | `Assembly-CSharp.dll` | `ConfirmEntry`'s unused-button lambdas `<StateUpdate>b__7_1`/`<StateUpdate>b__7_2` return `false` | The entry screen treats every ring button except its two on-screen choices (guest = Button04/A4, access-code = Button07/A7) as an operator hurry-up: tap = −30 s, 200 ms hold = 50× timer speed. With touch→button mirroring, any exploratory rim touch craters the 90 s timer. A phone has no operator hurry-up. |
 | `c. NormalizePe` | `Assembly-CSharp.dll` | Emits AnyCPU IL-only: `Architecture = I386`, `Attributes = ILOnly`, clears `Required32Bit`/`Preferred32Bit` | The shipped `Assembly-CSharp.dll` is an x64 PE32+ image with COR20 flags `0x0` (machine `0x8664`). Cecil can read it, but the Android Mono player needs a normal AnyCPU IL-only image (machine `0x14c`, COR flags `0x1`). |
 
 `PortRuntime.dll` (built from `src/PortRuntime`) is copied next to the patched
@@ -96,7 +97,8 @@ body is readable; zero remaining `Application.get_streamingAssetsPath` /
 `get_dataPath` calls in the patched assemblies; the exact PortPaths call counts;
 `Config::initialize` (`PortPaths.Init`, removed `IniFile.clear()`, `PortPaths.AfterConfig`);
 `MaintenanceTimer::Execute` early `ret`; `PortInput.Update` / `PortInput.GetKey`
-hooks; Unity logging patch state; and the PE machine/COR20 flags of `Assembly-CSharp.dll`
+hooks; the patched `ConfirmEntry` skip-lambda bodies; Unity logging patch state;
+and the PE machine/COR20 flags of `Assembly-CSharp.dll`
 read from the raw PE header (not just Cecil's view). `ILVerify` is not installed, so that
 optional check is skipped.
 
