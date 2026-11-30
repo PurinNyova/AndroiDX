@@ -12,8 +12,8 @@
     <Deterministic>true</Deterministic>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <SignAssembly>false</SignAssembly>
-    <!-- Override with -p:MAIMAI_MANAGED_DIR=... for another install. -->
-    <MAIMAI_MANAGED_DIR Condition="'$(MAIMAI_MANAGED_DIR)' == ''">D:\Games\maimai165\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package\Sinmai_Data\Managed</MAIMAI_MANAGED_DIR>
+    <!-- Override with -p:GameManagedDir=... for another install. -->
+    <GameManagedDir Condition="'$(GameManagedDir)' == ''">D:\Games\maimai165\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package\Sinmai_Data\Managed</GameManagedDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,19 +23,19 @@
   <ItemGroup>
     <!-- Compile-time only: the patched Assembly-CSharp references PortRuntime back (Mono resolves the cycle). -->
     <Reference Include="Assembly-CSharp">
-      <HintPath>$(MAIMAI_MANAGED_DIR)\Assembly-CSharp.dll</HintPath>
+      <HintPath>$(GameManagedDir)\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine">
-      <HintPath>$(MAIMAI_MANAGED_DIR)\UnityEngine.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.UI">
-      <HintPath>$(MAIMAI_MANAGED_DIR)\UnityEngine.UI.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
-      <HintPath>$(MAIMAI_MANAGED_DIR)\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

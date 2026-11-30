@@ -18,9 +18,14 @@ Push "$sa\Table" "$dst/"
 Get-ChildItem $sa -File | ForEach-Object { Push $_.FullName "$dst/" }
 Get-ChildItem "$sa\A000" -File | ForEach-Object { Push $_.FullName "$dst/A000/" }
 foreach ($d in Get-ChildItem "$sa\A000" -Directory) {
+    if ($d.Name -eq 'AssetBundleImages') { continue }  # Windows bundles; the retargeted copy is pushed below
     if (-not $Full -and $d.Name -in 'SoundData', 'MovieData') { continue }
     Push $d.FullName "$dst/A000/"
 }
+$bundles = "$PSScriptRoot\..\work\bundles\A000\AssetBundleImages"
+if (-not (Test-Path $bundles)) { throw "retargeted bundles missing: $bundles (run tools/retarget_bundles.py first)" }
+Push $bundles "$dst/A000/"
+Push "$Package\mai2.ini" "/sdcard/Android/data/$AppId/files/game/"
 if (-not $Full) {
     Get-ChildItem "$sa\A000\SoundData" -File | Where-Object { $_.Name -notmatch '^music\d' -or $_.Name -match '^music000008\.' } |
         ForEach-Object { Push $_.FullName "$dst/A000/SoundData/" }
