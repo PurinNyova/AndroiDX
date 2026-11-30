@@ -38,7 +38,8 @@ Set up and build this repo by following the "Manual setup" section of README.md,
 - Check free disk space before big downloads or copies. Ask me before installing anything system-wide.
 - Never commit game files, game DLLs, keys or APKs.
 - Stop and tell me exactly what failed if a step errors. Don't work around a verify step.
-- When the APK is installed and the data is pushed, tell me how to launch it.
+- For the game data, use tools/make_data_folder.ps1 to build a DXRoid folder at <card or folder path>.
+- When the APK is built and the data folder is ready, tell me how to install and launch it.
 ```
 
 Have it stop before installing on a device if you want to look over the build first.
@@ -113,21 +114,32 @@ pwsh -File tools\assemble_apk.ps1 -Package $pkg -Abi armeabi-v7a -Out work\apk\d
 
 Use `-Abi x86` for the MuMu emulator. The first run creates a debug signing key in `work\apk\`. The APK contains your own game files: keep it to your own devices and don't share it.
 
-### 6. Install and push data
+### 6. Install the APK and add the game data
+
+Install the APK by copying it to the device and opening it, or over USB:
 
 ```powershell
 $adb = "work\android-sdk\platform-tools\adb.exe"
 & $adb devices                                                        # note your serial
 & $adb -s <serial> install -r work\apk\dxroid-armv7.apk
-pwsh -File tools\push_boot_data.ps1 -Package $pkg -Serial <serial>
 ```
 
-`push_boot_data.ps1` copies the game's ini file, the tables, the converted bundles and the sound banks to the device. By default it skips movies and all songs but one; add `-Full` to push everything (that is tens of GB, so check the device's free space first).
+**Game data (easiest: microSD card or any folder you can copy to).** Build a ready-made data folder straight onto the card:
 
-On the device, the game root is the app's external files folder, `Android/data/<app id>/files/game`, where `<app id>` is the `-AppId` default in `tools/assemble_apk.ps1`. That's where the ini file, `options/`, `<Game>_Data/StreamingAssets` and `Errorlog/` (crash reports) live.
+```powershell
+pwsh -File tools\make_data_folder.ps1 -Package $pkg -Out G:\DXRoid             # G: = the card in your PC
+```
 
-**Data on a microSD card, or kept across uninstalls:** Android deletes the app's folder when you uninstall the app. To avoid that, copy the same layout into a `DXRoid` folder at the root of any storage instead (for example `G:\DXRoid` on a card from the PC). Then open the app, grant "All files access" on the first screen, and tap the folder it lists as `[found]`. Any other folder can be typed in by hand. The choice is remembered.
+This copies the game's ini file and `StreamingAssets` unchanged, except for the asset bundles, which it swaps for the converted Android copies from step 3. Unity won't load the original Windows bundles. With movies it's ~66 GB; add `-NoMovies` for ~11 GB (song backgrounds stay black). Re-running only copies what changed.
 
+Then put the card in the device, open DXRoid, tap **Grant "All files access"** and allow it, go back, and tap the folder listed as `[found]`. The choice is remembered. A `DXRoid` folder at the root of the internal storage works the same way.
+
+> [!WARNING]
+> Don't put the data in `Android/data/<app id>`. Android empties that folder on every storage volume, the microSD card included, when the app is uninstalled, and also on the first install on a device. Data copied there before the app was installed gets wiped.
+
+**Developer alternative (adb push, internal storage):** `pwsh -File tools\push_boot_data.ps1 -Package $pkg -Serial <serial>` pushes the ini file, the tables, the converted bundles and the sound banks to `Android/data/<app id>/files/game`, where `<app id>` is the `-AppId` default in `tools/assemble_apk.ps1`. By default it skips movies and all songs but one; `-Full` pushes everything.
+
+The data folder (whichever you use) is where the ini file, `options/`, `<Game>_Data/StreamingAssets` and `Errorlog/` (crash reports) live.
 ### 7. Launch
 
 Open the app from the launcher, or:
