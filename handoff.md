@@ -1,4 +1,4 @@
-# Handoff: SDEZ 1.65 Android re-host (2026-11-30)
+# Handoff: SDEZ 1.65 Android re-host (2026-11-30, after PR #2)
 
 The master plan is `..\maimai DX CiRCLE PLUS (SDEZ 1.65)\android-port-plan.md`. Sections 6 and 7 hold the decisions and next actions.
 The pipeline commands are in `README.md`. The DLL patch list is in `tools/ILPatcher/README.md`, and the hand-written AMDaemon members are listed in `src/AMDaemonFake/README.md`.
@@ -6,7 +6,8 @@ The pipeline commands are in `README.md`. The DLL patch list is in `tools/ILPatc
 ## Hard rules (from the user)
 - The game folder `D:\Games\maimai165\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package` is **read-only**. Never run the game, `start.bat`, `inject.exe` or `amdaemon.exe`.
 - Only delete or move files inside `android-port\`. Check free space on D: before large copies (about 70 GB was free). Never copy the full 66 GB StreamingAssets.
-- License is GPL-3. Never commit game files, game DLLs, keychips or APKs. `.gitignore` already excludes `work/`, `upstream/`, `bin/`, `obj/` and `*.apk`. The repo exists but has **no commit yet**; the user should review first.
+- License is GPL-3. Never commit game files, game DLLs, keychips or APKs. `.gitignore` already excludes `work/`, `upstream/`, `bin/`, `obj/`, `__pycache__/` and `*.apk`.
+- **Repo:** public at https://github.com/PurinNyova/AndroiDX (default branch `master`). Keep `README.md` free of the game's name, and keep its two banners (AI use, disclaimer). Outside PRs are welcome: review the diff (no network, process or file-delete code), build against the **real** game DLLs (contributors only have mocks), run `ILPatcher --verify` and an emulator test before merging. Use merge commits so authorship is kept.
 - Tooling: uv only (no system Python), pnpm, dotnet 10. No ripgrep; use the built-in grep tool or PowerShell.
 - The maintainer has a Linux server with lots of disk (ask for access details). Use it only if a job needs Linux or lots of disk.
 
@@ -15,7 +16,8 @@ The pipeline commands are in `README.md`. The DLL patch list is in `tools/ILPatc
 - No WSL2, so phase P1 (the desktop run via maimai-linux) is skipped.
 - **Mods: touch, AquaDX and WorldLink.** That puts a mod loader in scope (Harmony on Mono ARMv7). Fallback: port the needed features as static IL patches.
 - **Converter runs on the PC**, which is faster than the tablet; the 3090 can use NVENC.
-- **Split screen / monitor layout is handled by an AquaMai setting. Don't spend time on it.** The camera code in `PortInput.LayOut()` (shift to x=-540 plus letterbox) is a stopgap; delete it once AquaMai, or its port, handles the layout. The sensor re-bake after it (re-running `MeshButton.Awake`) is only needed if the camera moves.
+- **Split screen / monitor layout is handled by an AquaMai setting. Don't spend time on it.** The camera code in `PortInput.EnsureLayout()` (shift to x=-540 plus letterbox) is a stopgap; turn it off with `StopgapLayout=0` (or delete it) once AquaMai, or its port, handles the layout.
+- **Touch → buttons is also an AquaMai setting** (`[GameSystem.TouchToButtonInput]` in the PC install's `AquaMai.toml`). AquaMai can't load until the mod loader exists, so `MirrorRingButtons=1` does that job for now; set it to `0` once AquaMai runs. The sensor re-bake after it (re-running `MeshButton.Awake`) is only needed if the camera moves.
 
 ## What works
 On the MuMu emulator (x86 Mono build, `127.0.0.1:16384`) the game boots PowerOn → Startup → attract screen with zero managed exceptions. It shows FREE PLAY and renders (after the camera tweak, the 1P monitor only).
@@ -32,7 +34,7 @@ On the MuMu emulator (x86 Mono build, `127.0.0.1:16384`) the game boots PowerOn 
   - **new:** input hooks (below)
 - An **armeabi-v7a APK also builds** (`assemble_apk.ps1 -Abi armeabi-v7a`). It has not been run on real hardware yet.
 
-## Input (in progress, this session)
+## Input (works on the emulator; PR #2 by Fathi-Farhan, merged)
 - **How the game reads touch:** with `DummyTouchPanel=1`, `InputManager.UpdateTouchPanel` ORs `MouseTouchPanel.GetPushFlag` into `TpNow[p]`. `MouseTouchPanel` holds `MeshButton` sensor polygons in screen space, baked in `MeshButton.Awake` from `Camera.main`. The sensor enum runs A1=0 … E8=33.
 - **How the game reads buttons:** `IO.Jvs/JvsSwitch.Execute` ORs `DebugInput.GetKey(substituteKey)`, a release stub that returns false, with the AMDaemon switch. Substitute keys: buttons 1–8 (1P) = W,E,D,C,X,Z,A,Q; Select_1P has its own key (looked up at runtime).
 - **The port's hooks** (`src/PortRuntime/PortInput.cs`):
@@ -45,17 +47,18 @@ On the MuMu emulator (x86 Mono build, `127.0.0.1:16384`) the game boots PowerOn 
   - A touch in the top 23% of the viewport (`SelectViewportY=0.77`) acts as **Select**. `SelectPulse` holds quick taps for at least `SelectHoldFrames` (default `4` frames) so single-frame rising edges are less likely to be dropped during state transitions, while longer holds release immediately on lift.
   - Oniimai's `src/native/input_state.h` sub-frame latch is now ported to managed C# (`PortInputState`) and wired into `PortInput.SubmitExternal(...)` (thread-safe) for future native `MotionEvent` / USB controller bridges, with standalone host tests in `tests/PortRuntime/`.
   - `EnsureLayout()` guards `Camera.main == null` and automatically re-bakes `MeshButton.Awake` if `Screen.width`/`Screen.height` or `Camera.main` changes (e.g. immersive mode / system bar toggle); disable via `StopgapLayout=0` once AquaMai handles layout.
-- **Verified in the log (prior session):** taps produce `touch=0x1` (A1), and a top tap gives `GetButtonDown(0, Select)=True` for one frame. Coin/login gates are all fine: coinOk=True, loginOff=False, closed=False, reboot=False.
-- **Open (needs emulator / Tab S7 runtime test):** after a Select tap the attract screen had not visibly entered entry/login when last checked. `AdvertiseProcess.OnUpdate` calls `CheckButtonOrAime() → IsGotoEntry()` (which needs `GetButtonDown(p, Select)` or a long press), but only outside state `Release` (6).
-  - A screenshot sequence was taken right after a tap, `work/seq.jpg` (1, 3, 6 and 10 s), but **not reviewed yet**. Check it first, then re-test with the new `SelectHoldFrames=4` pulse (or `adb shell input swipe 540 200 540 200 1500` while the title is showing).
+- **Verified on the emulator after the merge:** manual taps hit the right sensors (A3, A4, B1, B2, D3) and A-sensors mirror to buttons. A single `adb shell input tap 540 200` gives `GetButtonDown(0, Select)=True` and **reaches the entry screen** (PUSH / guest-play, 37 s timer). No exceptions, empty `Errorlog`. Screens: `work/pr2seq.jpg` (3, 6, 9, 12 s after the tap).
+- **Open bug, next thing to fix:** about 3–6 s after reaching entry, the game falls back to the attract screen on its own (no input in between). The only new AMDaemon call logged around then is `AMDaemon.Aime.IsDBAlive` (a generated stub returning `false`). Unconfirmed guess: the entry process sees a dead or missing Aime card reader and gives up. Start by reading the entry process IL (`work/q/il.cs`, `callers.cs -- <dll> "Aime"`), then override the needed `Aime`/`AimeUnit` members in the fake (`IsDBAlive=true`, sane unit count/status).
+- The emulator's game root still has `port.ini` with `InputTrace=1` (bring-up logs on). Delete it for quiet runs.
 - **Bring-up switches (now configurable instead of hardcoded):**
   - `[PortInput] touch=…`, `[PortInput] gate …`, and layout logs are **off by default**; enable via `InputTrace=1` in `<game root>/port.ini` (or `MAIMAI_PORT_INPUT_TRACE=1`).
   - `MirrorRingButtons` (default `1`), `SelectHoldFrames` (default `4`), `SelectViewportY` (default `0.77`), and `StopgapLayout` (default `1`) are configurable in `port.ini` or via `MAIMAI_PORT_*` env vars.
   - Forced Unity logging in `ILPatcher` can be disabled for release builds with `--no-force-log`; `ILPatcher --verify` now also verifies `IniFile.clear()` removal, `AfterConfig`, `MaintenanceTimer`, and `PortInput.Update`/`GetKey`.
-- PortRuntime references `Assembly-CSharp` at compile time (a circular reference that Mono resolves). Inside PortRuntime, write `UnityEngine.Debug`, because the game defines its own global `Debug` class.
+- PortRuntime references `Assembly-CSharp`, `UnityEngine.CoreModule`, `UnityEngine.UI` and `UnityEngine` (the facade, needed for the `MonoBehaviour` base) at compile time. The `Assembly-CSharp` reference is circular, which Mono resolves. Inside PortRuntime, write `UnityEngine.Debug`, because the game defines its own global `Debug` class.
+- Host tests: `dotnet run --project tests\PortRuntime -c Release` (255 checks: latch parity with `input_state.h`, tracker, Select pulse, config).
 
 ## Next steps (in order)
-1. Review `work/seq.jpg`, get past the attract screen into entry/login, then play a song with touch.
+1. Fix entry falling back to attract (see the open bug above), get through guest login and music select, then play a song with touch.
 2. **Real device: Tab S7, armeabi-v7a APK.** Push the data with `push_boot_data.ps1`, using the device serial. Check the shaders on Adreno (y-flip, TMP SDF text). The 9 unconverted shaders are `Particles/Standard Unlit` instancing blobs and one MSAA blit.
 3. **Audio:** `cri_ware_unity` is a no-op stub. Port maimai-linux's HCA path to AAudio (Oboe).
 4. **Video:** CRI Mana is stubbed. Plan: log the USM key at runtime, then batch-transcode on the PC with NVENC to MP4, played back via MediaCodec.
