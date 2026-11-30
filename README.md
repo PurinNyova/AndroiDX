@@ -12,18 +12,19 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 
 ✅ works · 🟡 partial / untested · ❌ not working · ⏳ not started. Details in `handoff.md`.
 
-| Area | x86 (MuMu emulator) | armeabi-v7a (Galaxy Tab S7) | Notes |
-|---|---|---|---|
-| Boot to attract screen | ✅ | 🟡 | ARM APK builds; not run on hardware yet |
-| Touch panel + ring buttons | ✅ | 🟡 | rim touches drive buttons 1–8; top of screen = Select |
-| Guest login → mode select | ✅ | 🟡 | |
-| Music select → play a song → results | ✅ | 🟡 | results crash fixed (case-sensitive data paths) |
-| Audio (BGM / SE) | ✅ | 🟡 | AAudio sink; sync during play not checked |
-| Video (movies / backgrounds) | ✅ | 🟡 | original USM files, VP9 decoded by Android MediaCodec |
-| Mods (MelonLoader + AquaMai) | ✅ | 🟡 | boots and applies; full play test with mods on pending |
-| Network (AquaDX / WorldLink) | ⏳ | ⏳ | |
-| Saved records (backup) | ⏳ | ⏳ | |
-| IL2CPP ARM64 build | ⏳ | ⏳ | ✅ ARM64 build plays end to end on the Tab S7 (boot → song → results). **Mods don't run** |
+| Area | x86 (MuMu, Mono) | ARMv7 (Tab S7, Mono) | ARM64 (Tab S7, IL2CPP) | Notes |
+|---|---|---|---|---|
+| Boot to attract screen | ✅ | ✅ | ✅ | |
+| Touch panel + ring buttons | ✅ | ✅ | ✅ | rim touches drive buttons 1–8; top of screen = Select |
+| Guest login → mode select | ✅ | ✅ | ✅ | |
+| Music select → play a song → results | ✅ | ✅ | ✅ | |
+| Audio (BGM / SE) | ✅ | ✅ | ✅ | AAudio sink |
+| Video (movies / backgrounds) | ✅ | ✅ | ✅ | original USM files, VP9 decoded by Android MediaCodec |
+| Mods (MelonLoader + AquaMai) | ✅ | 🟡 | ❌ | Mono only; the mod stack is not deployed on the Tab S7 yet |
+| Network (AquaDX / WorldLink) | ⏳ | ⏳ | ⏳ | |
+| Saved records (backup) | ⏳ | ⏳ | ⏳ | |
+
+IL2CPP ARM64 is an ARM64-only build, so it does not run on the x86 emulator; mods do not run in it.
 
 ## Install with an agent
 
