@@ -20,6 +20,7 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 | Music select → play a song → results | ✅ | ✅ | ✅ | |
 | Audio (BGM / SE) | ✅ | ✅ | ✅ | AAudio sink |
 | Video (movies / backgrounds) | ✅ | ✅ | ✅ | original USM files, VP9 decoded by Android MediaCodec |
+| Performance (boot / load times) | Great | Extremely Slow | Playable | Mono JIT on 32-bit ARMv7 is the bottleneck on the Tab S7 |
 | Mods (MelonLoader + AquaMai) | ✅ | 🟡 | ❌ | Mono only; the mod stack is not deployed on the Tab S7 yet |
 | Network (AquaDX / WorldLink) | ⏳ | ⏳ | ⏳ | |
 | Saved records (backup) | ⏳ | ⏳ | ⏳ | |
