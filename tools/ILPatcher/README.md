@@ -11,8 +11,9 @@ copies into an output directory, and verifies the result.
 | `a. StreamingAssetsPath` | `Assembly-CSharp.dll`, `Assembly-CSharp-firstpass.dll` | Rewrites every `call string UnityEngine.Application::get_streamingAssetsPath()` to `call string PortRuntime.PortPaths::get_StreamingAssetsPath()` | On Android the real getter returns a `jar:file://...` URL inside the APK, which `System.IO`/CRI cannot open. The game's data lives in an external folder instead. |
 | `b. DataPath` | `Assembly-CSharp.dll` | Rewrites every `call string UnityEngine.Application::get_dataPath()` to `call string PortRuntime.PortPaths::get_DataPath()` | Same reason: `dataPath` points inside the APK on Android. |
 | `d. Config init` | `Assembly-CSharp.dll` | Calls `PortPaths.Init()` at the start of `MAI2System.Config::initialize` and `PortPaths.AfterConfig(this)` before each `ret`; replaces its single `IniFile.clear()` call with `pop` | Init sets the working directory to the game root. The game parses `mai2.ini` and then wipes it with `clear()`, which leaves `Target=1` (`Y:/SDEZ/...` paths). maimai-linux RETs `clear()` at runtime; we drop the one call instead. |
-| `e. Logging` | `Assembly-CSharp.dll` | `GameMainObject::Awake` `set_logEnabled(false)` → `true` | Bring-up only (marked `shortcut:`). |
+| `e. Logging` | `Assembly-CSharp.dll` | `GameMainObject::Awake` `set_logEnabled(false)` → `true` (skipped with `--no-force-log`) | Bring-up diagnostics; pass `--no-force-log` for release builds. |
 | `f. Opening hours` | `Assembly-CSharp.dll` | Default closing time becomes `dontClose=true`; `MaintenanceTimer::Execute` returns at once; ctor `int.MaxValue` sentinels → 1e9 | No 04:00–07:00 maintenance window or closing time on a phone. Without Execute the `int.MaxValue` sentinel overflows `RemainingMinutes` and the game reports "closed". |
+| `g. Input` | `Assembly-CSharp.dll` | Calls `PortInput.Update()` before `InputManager.UpdateTouchPanel()` in `Main.GameMain::Update`; replaces `DebugInput::GetKey` body with `PortInput.GetKey` | Feeds Android touches (and optional external sub-frame input) into the dummy touch panel and maps ring/Select keys via `PortRuntime`. |
 | `c. NormalizePe` | `Assembly-CSharp.dll` | Emits AnyCPU IL-only: `Architecture = I386`, `Attributes = ILOnly`, clears `Required32Bit`/`Preferred32Bit` | The shipped `Assembly-CSharp.dll` is an x64 PE32+ image with COR20 flags `0x0` (machine `0x8664`). Cecil can read it, but the Android Mono player needs a normal AnyCPU IL-only image (machine `0x14c`, COR flags `0x1`). |
 
 `PortRuntime.dll` (built from `src/PortRuntime`) is copied next to the patched
@@ -57,6 +58,7 @@ dotnet build "D:\Games\maimai165\android-port\tools\ILPatcher\ILPatcher.csproj" 
 ## Run
 
 ```powershell
+# Add --no-force-log before the paths to leave Unity logging at the game's default.
 dotnet "D:\Games\maimai165\android-port\tools\ILPatcher\bin\Release\net10.0\ILPatcher.dll" `
   "D:\Games\maimai165\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package\Sinmai_Data\Managed" `
   "D:\Games\maimai165\android-port\work\patched-managed" `
@@ -92,9 +94,11 @@ OK: 3 assemblies loaded, 23572 method bodies read; patches verified. ILVerify no
 `--verify` checks: every DLL in the output dir loads with Cecil and every method
 body is readable; zero remaining `Application.get_streamingAssetsPath` /
 `get_dataPath` calls in the patched assemblies; the exact PortPaths call counts;
-and the PE machine/COR20 flags of `Assembly-CSharp.dll` read from the raw PE
-header (not just Cecil's view). `ILVerify` is not installed, so that optional
-check is skipped.
+`Config::initialize` (`PortPaths.Init`, removed `IniFile.clear()`, `PortPaths.AfterConfig`);
+`MaintenanceTimer::Execute` early `ret`; `PortInput.Update` / `PortInput.GetKey`
+hooks; Unity logging patch state; and the PE machine/COR20 flags of `Assembly-CSharp.dll`
+read from the raw PE header (not just Cecil's view). `ILVerify` is not installed, so that
+optional check is skipped.
 
 ## Output files
 
@@ -112,7 +116,6 @@ work/patched-managed/
 Add each one as a separate method in `Program.cs` (with its own expected count
 and verify assertion) and call it from `Patch`:
 
-- touch input injection
 - Cake / RemoveEncryption
 - hardware method stubs
 - screen resolution

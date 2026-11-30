@@ -38,20 +38,21 @@ On the MuMu emulator (x86 Mono build, `127.0.0.1:16384`) the game boots PowerOn 
 - **The port's hooks** (`src/PortRuntime/PortInput.cs`):
   - ILPatcher inserts `PortInput.Update()` right before `InputManager.UpdateTouchPanel()` in `Main.GameMain.Update`.
   - It replaces the body of `DebugInput.GetKey` with a call to `PortInput.GetKey`.
-- **Mapping:**
+- **Mapping & latch** (`src/PortRuntime/PortInput.cs`, `PortInputState.cs`, `PortConfig.cs`):
   - Each touch is tested with `MouseTouchPanel[0].IsInside(pos, out area)`, and each hit sets bit `area` in `TpNow[0]`.
-  - The A1–A8 sensors double as ring buttons 1–8.
-  - A touch in the top 23% of the viewport (the sub-monitor) acts as **Select**.
-- **Verified in the log:** taps produce `touch=0x1` (A1), and a top tap gives `GetButtonDown(0, Select)=True` for one frame. Coin/login gates are all fine: coinOk=True, loginOff=False, closed=False, reboot=False.
-- **Open:** after a Select tap the attract screen had not visibly entered entry/login when last checked. `AdvertiseProcess.OnUpdate` calls `CheckButtonOrAime() → IsGotoEntry()` (which needs `GetButtonDown(p, Select)` or a long press), but only outside state `Release` (6).
-  - A screenshot sequence was taken right after a tap, `work/seq.jpg` (1, 3, 6 and 10 s), but **not reviewed yet**. Check it first.
-  - If entry still doesn't happen: Select may need to be held for several frames (the one-frame `rising` edge may get eaten), or the state was `Release` at that moment. Try `adb shell input swipe 540 200 540 200 1500` while the title is showing.
-- **Bring-up logging to remove before release** (marked `shortcut:`):
-  - the `[PortInput] touch=…` trace and the `[PortInput] gate …` block in `PortInput.Update`
-  - the `GetKey` A1–A8→button mirror (decide whether to keep it)
-  - the forced Unity logging
-- PortRuntime now references `Assembly-CSharp` at compile time (a circular reference that Mono resolves). Inside PortRuntime, write `UnityEngine.Debug`, because the game defines its own global `Debug` class.
-- Not used yet: Oniimai's `src/native/input_state.h` sub-frame latch (tested). The current hook samples `Input.touches` once per frame, and `Ended` still counts in its last frame. Port the latch if fast taps get dropped on the device.
+  - `TouchFrameTracker` tracks active touches per `fingerId` (zero allocations per frame): sub-frame taps that only appear as `Ended` (or slide onto a new sensor and end) are preserved for 1 frame, while multi-frame holds release immediately on their `Ended` frame so rapid repeated taps do not merge.
+  - The A1–A8 sensors double as ring buttons 1–8 when `MirrorRingButtons=1` (default; configurable in `port.ini`).
+  - A touch in the top 23% of the viewport (`SelectViewportY=0.77`) acts as **Select**. `SelectPulse` holds quick taps for at least `SelectHoldFrames` (default `4` frames) so single-frame rising edges are less likely to be dropped during state transitions, while longer holds release immediately on lift.
+  - Oniimai's `src/native/input_state.h` sub-frame latch is now ported to managed C# (`PortInputState`) and wired into `PortInput.SubmitExternal(...)` (thread-safe) for future native `MotionEvent` / USB controller bridges, with standalone host tests in `tests/PortRuntime/`.
+  - `EnsureLayout()` guards `Camera.main == null` and automatically re-bakes `MeshButton.Awake` if `Screen.width`/`Screen.height` or `Camera.main` changes (e.g. immersive mode / system bar toggle); disable via `StopgapLayout=0` once AquaMai handles layout.
+- **Verified in the log (prior session):** taps produce `touch=0x1` (A1), and a top tap gives `GetButtonDown(0, Select)=True` for one frame. Coin/login gates are all fine: coinOk=True, loginOff=False, closed=False, reboot=False.
+- **Open (needs emulator / Tab S7 runtime test):** after a Select tap the attract screen had not visibly entered entry/login when last checked. `AdvertiseProcess.OnUpdate` calls `CheckButtonOrAime() → IsGotoEntry()` (which needs `GetButtonDown(p, Select)` or a long press), but only outside state `Release` (6).
+  - A screenshot sequence was taken right after a tap, `work/seq.jpg` (1, 3, 6 and 10 s), but **not reviewed yet**. Check it first, then re-test with the new `SelectHoldFrames=4` pulse (or `adb shell input swipe 540 200 540 200 1500` while the title is showing).
+- **Bring-up switches (now configurable instead of hardcoded):**
+  - `[PortInput] touch=…`, `[PortInput] gate …`, and layout logs are **off by default**; enable via `InputTrace=1` in `<game root>/port.ini` (or `MAIMAI_PORT_INPUT_TRACE=1`).
+  - `MirrorRingButtons` (default `1`), `SelectHoldFrames` (default `4`), `SelectViewportY` (default `0.77`), and `StopgapLayout` (default `1`) are configurable in `port.ini` or via `MAIMAI_PORT_*` env vars.
+  - Forced Unity logging in `ILPatcher` can be disabled for release builds with `--no-force-log`; `ILPatcher --verify` now also verifies `IniFile.clear()` removal, `AfterConfig`, `MaintenanceTimer`, and `PortInput.Update`/`GetKey`.
+- PortRuntime references `Assembly-CSharp` at compile time (a circular reference that Mono resolves). Inside PortRuntime, write `UnityEngine.Debug`, because the game defines its own global `Debug` class.
 
 ## Next steps (in order)
 1. Review `work/seq.jpg`, get past the attract screen into entry/login, then play a song with touch.

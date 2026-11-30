@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using DB;
 using Manager;
@@ -8,45 +9,82 @@ using UnityEngine;
 namespace PortRuntime
 {
     /// <summary>
-    /// Android touch → the game's own dummy touch panel (MouseTouchPanel sensor polygons, mai2.ini DummyTouchPanel=1)
-    /// and the 8 ring buttons. Also lays the camera out to show only the 1P monitor.
+    /// Android touch -> the game's own dummy touch panel (MouseTouchPanel sensor polygons, mai2.ini DummyTouchPanel=1)
+    /// and the 8 ring buttons, plus a thread-safe sub-frame latch for external input sources.
+    /// Also optionally applies the stopgap 1P monitor camera layout until AquaMai handles monitor layout.
     /// </summary>
     public static class PortInput
     {
         private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+
+        private static readonly long StartTicks = Stopwatch.GetTimestamp();
+        private static readonly object ExternalLock = new object();
+        private static readonly PortInputState External = new PortInputState();
+        private static readonly TouchFrameTracker TouchTracker = new TouchFrameTracker();
+        private static readonly SelectPulse SelectHold = new SelectPulse();
+
         private static int _frame = -1;
         private static ulong _touch;
+        private static uint _buttons;
         private static bool _select;
         private static KeyCode[] _buttonKeys;
         private static KeyCode _selectKey;
+        private static Camera _layoutCam;
+        private static int _layoutWidth;
+        private static int _layoutHeight;
+        private static FieldInfo _buttonListField;
+        private static MethodInfo _meshAwakeMethod;
         private static ulong _lastTouch;
         private static bool _lastSelect;
         private static int _traced;
+
+        /// <summary>
+        /// Thread-safe sub-frame input submission (e.g. from native Android MotionEvent or USB controller bridges).
+        /// Latches rising touch/button pulses so inputs shorter than a Unity frame are not dropped.
+        /// </summary>
+        public static void SubmitExternal(ulong touch, uint buttons, int player, bool active)
+        {
+            ulong nowMs = NowMs();
+            lock (ExternalLock)
+                External.Submit(touch, buttons, player, active, nowMs);
+        }
+
+        public static void ResetExternal()
+        {
+            lock (ExternalLock)
+                External.Reset();
+        }
 
         // Patched in before InputManager.UpdateTouchPanel() in GameMain.Update; dummy-panel mode logs TpNow and clears it.
         public static void Update()
         {
             Sample();
-            InputManager.TpNow[0] |= _touch;
-            if (_select && _traced < 40)
+            var tp = InputManager.TpNow;
+            if (tp != null && tp.Length > 0)
+                tp[0] |= _touch;
+
+            if (_select && PortConfig.Current.InputTrace && _traced < 40)
             {
                 _traced++;
                 var op = MAI2.Util.Singleton<OperationManager>.Instance;
-                UnityEngine.Debug.Log("[PortInput] gate selDown=" + InputManager.GetButtonDown(0, InputManager.ButtonSetting.Select)
-                    + " anyDown=" + InputManager.IsButtonDown() + " coinOk=" + op.IsCoinAcceptable() + " loginOff=" + op.IsLoginDisable()
-                    + " closed=" + op.IsClosed() + " reboot=" + op.IsRebootNeeded());
+                if (op != null)
+                {
+                    UnityEngine.Debug.Log("[PortInput] gate selDown=" + InputManager.GetButtonDown(0, InputManager.ButtonSetting.Select)
+                        + " anyDown=" + InputManager.IsButtonDown() + " coinOk=" + op.IsCoinAcceptable() + " loginOff=" + op.IsLoginDisable()
+                        + " closed=" + op.IsClosed() + " reboot=" + op.IsRebootNeeded());
+                }
             }
         }
 
         // Replaces the body of DebugInput.GetKey (a release stub returning false); JvsSwitch.Execute polls each
-        // button's substitute key there. A1..A8 double as buttons 1..8, as on touch-only setups.
+        // button's substitute key there. A1..A8 double as buttons 1..8 when MirrorRingButtons=1 (default).
         public static bool GetKey(KeyCode key)
         {
             Sample();
-            if (_buttonKeys != null && key == _selectKey) return _select;
-            if (_buttonKeys != null)
-                for (int i = 0; i < 8; i++)
-                    if (_buttonKeys[i] == key) return ((_touch >> i) & 1) != 0;
+            if (_buttonKeys == null) return false;
+            if (key == _selectKey) return _select;
+            for (int i = 0; i < 8; i++)
+                if (_buttonKeys[i] == key) return ((_buttons >> i) & 1u) != 0;
             return false;
         }
 
@@ -54,52 +92,177 @@ namespace PortRuntime
         {
             if (_frame == Time.frameCount) return;
             _frame = Time.frameCount;
-            _touch = 0;
-            _select = false;
-            var panel = InputManager.MouseTouchPanel[0];
-            if (panel == null) return; // registered in MouseTouchPanel.Start
-            if (_buttonKeys == null) LayOut();
-            // shortcut: one sensor per finger (its centre point); add a contact radius if slides feel sticky.
-            for (int i = 0; i < Input.touchCount; i++)
+
+            var cfg = PortConfig.Current;
+
+            ulong extTouch;
+            uint extButtons;
+            ulong nowMs = NowMs();
+            lock (ExternalLock)
+            {
+                External.Frame(nowMs);
+                extTouch = External.TakeTouch(0, nowMs);
+                extButtons = External.Active && External.FramePlayer == 0 ? External.FrameButtons : 0u;
+            }
+
+            var panels = InputManager.MouseTouchPanel;
+            var panel = panels != null && panels.Length > 0 ? panels[0] : null;
+            if (panel == null)
+            {
+                // MouseTouchPanel.Start has not registered yet (or scene is unloading).
+                TouchTracker.Reset();
+                SelectHold.Reset();
+                _touch = extTouch & PortInputState.TouchMask;
+                _buttons = extButtons & PortInputState.RingButtonMask;
+                _select = (extButtons & PortInputState.SelectBit) != 0;
+                return;
+            }
+
+            EnsureKeyMap();
+            if (cfg.StopgapLayout)
+                EnsureLayout();
+
+            var cam = Camera.main;
+            bool allowSelectZone = cfg.SelectHoldFrames > 0 && cam != null;
+
+            TouchTracker.BeginFrame();
+            int touchCount = Input.touchCount;
+            for (int i = 0; i < touchCount; i++)
             {
                 var t = Input.GetTouch(i);
-                InputManager.TouchPanelArea area;
-                // Ended still counts for this frame, so taps shorter than a frame are not lost.
-                if (t.phase == TouchPhase.Canceled) continue;
-                if (panel.IsInside(t.position, out area) && area < InputManager.TouchPanelArea.Blank)
-                    _touch |= 1UL << (int)area;
-                // The cabinet's Select button sits above the screen; on a phone, the sub-monitor (top ~23%) is it.
-                else if (Camera.main.ScreenToViewportPoint(t.position).y > 0.77f)
-                    _select = true;
+                var phase = ToSamplePhase(t.phase);
+                ulong hitTouch = 0;
+                bool hitSelect = false;
+
+                if (phase != TouchSamplePhase.Canceled)
+                {
+                    InputManager.TouchPanelArea area;
+                    if (panel.IsInside(t.position, out area) && area < InputManager.TouchPanelArea.Blank)
+                    {
+                        int bit = (int)area;
+                        if (bit >= 0 && bit < 34)
+                            hitTouch = 1UL << bit;
+                    }
+                    // The cabinet's Select button sits above the screen; on a phone, the sub-monitor (top ~23%) is it.
+                    else if (allowSelectZone && cam.ScreenToViewportPoint(t.position).y > cfg.SelectViewportY)
+                    {
+                        hitSelect = true;
+                    }
+                }
+
+                TouchTracker.Feed(t.fingerId, phase, hitTouch, hitSelect);
             }
-            // shortcut: bring-up trace of input changes (first 40); remove with the logging patch before release.
-            if ((_touch != _lastTouch || _select != _lastSelect) && _traced++ < 40)
-                UnityEngine.Debug.Log("[PortInput] touch=0x" + _touch.ToString("x9") + " select=" + _select
+
+            ulong touchMask;
+            bool rawSelect;
+            TouchTracker.EndFrame(out touchMask, out rawSelect);
+
+            bool pulsedSelect = SelectHold.Step(rawSelect, cfg.SelectHoldFrames);
+
+            _touch = (touchMask | extTouch) & PortInputState.TouchMask;
+            _buttons = (cfg.MirrorRingButtons ? (uint)(touchMask & PortInputState.RingButtonMask) : 0u)
+                | (extButtons & PortInputState.RingButtonMask);
+            _select = pulsedSelect || ((extButtons & PortInputState.SelectBit) != 0);
+
+            if (cfg.InputTrace && (_touch != _lastTouch || _select != _lastSelect) && _traced++ < 40)
+            {
+                UnityEngine.Debug.Log("[PortInput] touch=0x" + _touch.ToString("x9") + " buttons=0x" + _buttons.ToString("x2")
+                    + " select=" + _select
                     + " mecha=" + IO.MechaManager.IsInitialized
                     + " jvsSelect=" + (IO.MechaManager.IsInitialized && IO.MechaManager.Jvs.GetRawState(JvsButtonID.Select_1P)));
-            _lastTouch = _touch; _lastSelect = _select;
+            }
+            _lastTouch = _touch;
+            _lastSelect = _select;
         }
 
-        private static void LayOut()
+        private static void EnsureKeyMap()
         {
+            if (_buttonKeys != null) return;
             _buttonKeys = new KeyCode[8];
             for (int i = 0; i < 8; i++)
                 _buttonKeys[i] = (KeyCode)KeyCodeIDEnum.GetValue(JvsButtonIDEnum.GetSubstituteKey(JvsButtonID.Button1_1P + i));
             _selectKey = (KeyCode)KeyCodeIDEnum.GetValue(JvsButtonIDEnum.GetSubstituteKey(JvsButtonID.Select_1P));
+        }
+
+        private static void EnsureLayout()
+        {
+            var cam = Camera.main;
+            int w = Screen.width;
+            int h = Screen.height;
+            if (cam == null || w <= 0 || h <= 0)
+                return;
+            if (ReferenceEquals(cam, _layoutCam) && w == _layoutWidth && h == _layoutHeight)
+                return;
+
+            _layoutCam = cam;
+            _layoutWidth = w;
+            _layoutHeight = h;
 
             // The scene centres the camera between both 1080x1920 monitors; show only 1P (x=-540), letterboxed.
-            var cam = Camera.main;
-            var p = cam.transform.position; p.x = -540f; cam.transform.position = p;
-            float target = 1080f / 1920f, a = (float)Screen.width / Screen.height;
-            cam.rect = a > target ? new Rect((1 - target / a) / 2, 0, target / a, 1) : new Rect(0, 0, 1, a / target);
+            // Stopgap until AquaMai (or its port) handles monitor layout; disable via StopgapLayout=0 in port.ini.
+            var p = cam.transform.position;
+            p.x = -540f;
+            cam.transform.position = p;
+            float target = 1080f / 1920f;
+            float a = (float)w / h;
+            cam.rect = a > target ? new Rect((1f - target / a) / 2f, 0f, target / a, 1f) : new Rect(0f, 0f, 1f, a / target);
 
             // MeshButton.Awake baked the sensor polygons to screen space with the old camera; bake them again.
-            var list = typeof(MouseTouchPanel).GetField("buttonList", Any);
-            var awake = typeof(MeshButton).GetMethod("Awake", Any);
-            foreach (var mp in InputManager.MouseTouchPanel)
-                if (mp != null)
-                    foreach (var b in (List<MeshButton>)list.GetValue(mp)) awake.Invoke(b, null);
-            UnityEngine.Debug.Log("[PortInput] 1P layout " + Screen.width + "x" + Screen.height + " rect=" + cam.rect + " keys=" + string.Join(",", _buttonKeys));
+            if (_buttonListField == null)
+                _buttonListField = typeof(MouseTouchPanel).GetField("buttonList", Any);
+            if (_meshAwakeMethod == null)
+                _meshAwakeMethod = typeof(MeshButton).GetMethod("Awake", Any);
+
+            if (_buttonListField != null && _meshAwakeMethod != null && InputManager.MouseTouchPanel != null)
+            {
+                foreach (var mp in InputManager.MouseTouchPanel)
+                {
+                    if (mp == null) continue;
+                    var buttons = _buttonListField.GetValue(mp) as List<MeshButton>;
+                    if (buttons == null) continue;
+                    foreach (var b in buttons)
+                        if (b != null) _meshAwakeMethod.Invoke(b, null);
+                }
+            }
+
+            if (PortConfig.Current.InputTrace)
+                UnityEngine.Debug.Log("[PortInput] 1P layout " + w + "x" + h + " rect=" + cam.rect + " keys=" + string.Join(",", _buttonKeys));
+        }
+
+        private static TouchSamplePhase ToSamplePhase(TouchPhase phase)
+        {
+            if (phase == TouchPhase.Canceled) return TouchSamplePhase.Canceled;
+            if (phase == TouchPhase.Ended) return TouchSamplePhase.Ended;
+            return TouchSamplePhase.Active;
+        }
+
+        private static ulong NowMs()
+        {
+            long dt = Stopwatch.GetTimestamp() - StartTicks;
+            if (dt <= 0) return 0;
+            long freq = Stopwatch.Frequency;
+            if (freq <= 0) return 0;
+            return (ulong)(dt / freq) * 1000UL + (ulong)((dt % freq) * 1000L / freq);
+        }
+
+        internal static void ResetStateForTesting()
+        {
+            lock (ExternalLock)
+                External.Reset();
+            TouchTracker.Reset();
+            SelectHold.Reset();
+            _frame = -1;
+            _touch = 0;
+            _buttons = 0;
+            _select = false;
+            _buttonKeys = null;
+            _selectKey = default(KeyCode);
+            _layoutCam = null;
+            _layoutWidth = 0;
+            _layoutHeight = 0;
+            _lastTouch = 0;
+            _lastSelect = false;
+            _traced = 0;
         }
     }
 }
