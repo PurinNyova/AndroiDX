@@ -16,8 +16,22 @@ This project runs a Unity arcade game's original managed DLLs and **your own** g
 2018.4.7f1 Android player. It contains no game files, and it does not recompile or decompile the game.
 License: GPL-3.0. See `THIRD_PARTY_NOTICES.md` for the code taken from upstream projects (LGPL-2.1 and GPL-3).
 
-**Status:** the x86 Mono build on the MuMu emulator boots to the attract screen with zero managed
-exceptions. Touch input is in progress; there is no audio or video yet. See `handoff.md`.
+## Playability tracker
+
+✅ works · 🟡 partial / untested · ❌ not working · ⏳ not started. Details in `handoff.md`.
+
+| Area | x86 (MuMu emulator) | armeabi-v7a (Galaxy Tab S7) | Notes |
+|---|---|---|---|
+| Boot to attract screen | ✅ | 🟡 | ARM APK builds; not run on hardware yet |
+| Touch panel + ring buttons | ✅ | 🟡 | rim touches drive buttons 1–8; top of screen = Select |
+| Guest login → mode select | ✅ | 🟡 | |
+| Music select → play a song | 🟡 | 🟡 | not play-tested end to end |
+| Audio (BGM / SE) | ✅ | 🟡 | AAudio sink; sync during play not checked |
+| Video (movies / backgrounds) | ❌ | ❌ | CRI Mana stubbed; transcode-to-MP4 plan |
+| Mods (MelonLoader + AquaMai) | ✅ | 🟡 | boots and applies; full play test with mods on pending |
+| Network (AquaDX / WorldLink) | ⏳ | ⏳ | |
+| Saved records (backup) | ⏳ | ⏳ | |
+| IL2CPP ARM64 build | ⏳ | ⏳ | optional |
 
 ## Pipeline (run from this directory; the game folder is only ever read)
 
