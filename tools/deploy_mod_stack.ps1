@@ -28,6 +28,12 @@ Copy-Item (Join-Path $PackageDir "Mods\AquaMai.dll") "$stage\Mods\AquaMai.dll"
 dotnet run "$PSScriptRoot\patch_aquamai.cs" -- "$stage\Mods\AquaMai.dll"
 if ($LASTEXITCODE -ne 0) { throw "patch_aquamai failed" }
 
+# Stub MelonLoader's Rust-host internal calls (IsGame32Bit, GetStdHandle, NativeHook*,
+# MonoLibrary.*, AssemblyManager.InstallHooks): nothing registers them on Android and the
+# mod registration path blocks the main thread when it reaches one.
+dotnet run "$PSScriptRoot\patch_melonloader.cs" -- "$stage\MelonLoader\MelonLoader.dll"
+if ($LASTEXITCODE -ne 0) { throw "patch_melonloader failed" }
+
 Copy-Item "$PSScriptRoot\AquaMai.device.toml" "$stage\AquaMai.toml"
 
 # Safety net for strict-name binding: the managed System.Drawing stub also goes next to
