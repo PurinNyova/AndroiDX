@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Native shims replacing the game's Windows plugins. Build for Android with the NDK toolchain file:
 #   cmake -S src/native -B work/build-<abi> -G Ninja -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake
-#         -DANDROID_ABI=arm64-v8a|armeabi-v7a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Release
+#         -DANDROID_ABI=arm64-v8a|armeabi-v7a -DANDROID_PLATFORM=26 -DCMAKE_BUILD_TYPE=Release
 # shortcut: CRI/amdaemon/QR sources are compiled straight from upstream/maimai-linux (pinned commit), unmodified;
 # vendor them into src/native/third_party once Android-specific edits (AAudio, MediaCodec) start.
 cmake_minimum_required(VERSION 3.18)
@@ -30,6 +30,12 @@ add_library(QR_Image SHARED ${UPSTREAM}/QR_Image.c)
 add_library(cri_mana_vpx SHARED ${UPSTREAM}/cri_mana_vpx.c)
 add_library(cri_ware_unity SHARED ${UPSTREAM}/cri_ware_unity.c ${UPSTREAM}/cri_audio.c ${UPSTREAM}/cri_video.c ${UPSTREAM}/clHCA.c)
 target_include_directories(cri_ware_unity PRIVATE ${UPSTREAM})
+if(ANDROID)
+  # Upstream's mixer outputs via dlopen("libpulse-simple.so.0"); route that one dlopen to an AAudio sink.
+  target_sources(cri_ware_unity PRIVATE shims/pulse_aaudio.c)
+  set_source_files_properties(${UPSTREAM}/cri_audio.c PROPERTIES COMPILE_DEFINITIONS "dlopen=port_dlopen;dlsym=port_dlsym;dlclose=port_dlclose")
+  target_link_libraries(cri_ware_unity PRIVATE aaudio)
+endif()
 # Fallback only: the plan replaces amdaemon_api with the managed AMDaemon.NET fake.
 add_library(amdaemon_api SHARED ${UPSTREAM}/amdaemon_api.c)
 

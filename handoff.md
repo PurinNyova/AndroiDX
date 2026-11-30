@@ -85,7 +85,7 @@ The PC install runs **MelonLoader 0.6.4** with `Mods/AquaMai.dll` (AquaMai 1.8.1
 
 1. Entry screens work (timer fix above, user-confirmed by human test). Continue: guest login → music select → play a song with touch. If a later screen has its own unused-button skip, extend ILPatcher patch `h` the same way.
 2. **Real device: Tab S7, armeabi-v7a APK.** Push the data with `push_boot_data.ps1`, using the device serial. Check the shaders on Adreno (y-flip, TMP SDF text). The 9 unconverted shaders are `Particles/Standard Unlit` instancing blobs and one MSAA blit.
-3. **Audio:** `cri_ware_unity` is a no-op stub. Port maimai-linux's HCA path to AAudio (Oboe).
+3. **Audio: working on MuMu (feat/audio).** Upstream `cri_audio.c` (ACB/AWB, HCA/ADX decode, mixer) is unchanged; its only sink is `dlopen("libpulse-simple.so.0")`. CMake compiles it with `-Ddlopen=port_dlopen` (and dlsym/dlclose), and `src/native/shims/pulse_aaudio.c` answers that one dlopen with `pa_simple_*` on a blocking AAudio stream (48 kHz s16 stereo, ~43 ms queue, reopens after route changes). AAudio needs API 26, so native + minSdk are now 26. Logcat tag `CriAudio`. Not yet tested: underruns with the ≥2-burst buffer, A/V sync in play, the Tab S7.
 4. **Video:** CRI Mana is stubbed. Plan: log the USM key at runtime, then batch-transcode on the PC with NVENC to MP4, played back via MediaCodec.
 5. **Network:** AquaDX (remove encryption, set the server URL); `NetworkProperty` is still loopback.
 6. **Mods:** spike Harmony/MonoMod on Mono ARMv7 for AquaMai and WorldLink. Otherwise port the features as IL patches. The monitor layout is AquaMai's job (see above).
