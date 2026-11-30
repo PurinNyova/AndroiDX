@@ -115,18 +115,27 @@ static int dec_init_ver(void *ctx, void *iface, const void *cfg, long flags, int
     (void)iface; (void)cfg; (void)flags; (void)ver;
     dec_t *d = calloc(1, sizeof *d);
     if (!d) return -1;
-    d->codec = AMediaCodec_createDecoderByType("video/x-vnd.on2.vp9");
-    if (!d->codec) { LOGE("no VP9 decoder on this device"); free(d); return -1; }
-    // The movies are 1080x1080; the decoder reports the real size through a format change if it differs.
-    AMediaFormat *f = AMediaFormat_new();
-    AMediaFormat_setString(f, AMEDIAFORMAT_KEY_MIME, "video/x-vnd.on2.vp9");
-    AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_WIDTH, 1080);
-    AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_HEIGHT, 1080);
-    AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7F420888); // COLOR_FormatYUV420Flexible
-    AMediaFormat_setInt32(f, "low-latency", 1);
-    media_status_t r = AMediaCodec_configure(d->codec, f, NULL, NULL, 0);
-    AMediaFormat_delete(f);
-    if (r == AMEDIA_OK) r = AMediaCodec_start(d->codec);
+    // Some decoders (the emulator's software one) reject the optional keys, so fall back to a bare format.
+    media_status_t r = AMEDIA_ERROR_UNKNOWN;
+    for (int plain = 0; plain < 2 && r != AMEDIA_OK; plain++) {
+        if (d->codec) AMediaCodec_delete(d->codec); // a failed configure leaves the codec unusable
+        d->codec = AMediaCodec_createDecoderByType("video/x-vnd.on2.vp9");
+        if (!d->codec) { LOGE("no VP9 decoder on this device"); free(d); return -1; }
+        // The movies are 1080x1080; the decoder reports the real size through a format change if it differs.
+        AMediaFormat *f = AMediaFormat_new();
+        AMediaFormat_setString(f, AMEDIAFORMAT_KEY_MIME, "video/x-vnd.on2.vp9");
+        AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_WIDTH, 1080);
+        AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_HEIGHT, 1080);
+        if (!plain) {
+            AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7F420888); // COLOR_FormatYUV420Flexible
+            AMediaFormat_setInt32(f, "low-latency", 1);
+        }
+        r = AMediaCodec_configure(d->codec, f, NULL, NULL, 0);
+        AMediaFormat_delete(f);
+        if (r == AMEDIA_OK) r = AMediaCodec_start(d->codec);
+        static int logged;
+        if (logged++ < 2) LOGI("VP9 decoder %s config: %d", plain ? "plain" : "flexible", r);
+    }
     if (r != AMEDIA_OK) { LOGE("VP9 decoder configure/start failed: %d", r); AMediaCodec_delete(d->codec); free(d); return -1; }
     d->color = 21; d->w = d->stride = 1080; d->h = d->slice = 1080; d->crop_r = d->crop_b = 1079;
     *ctx_dec(ctx) = d;

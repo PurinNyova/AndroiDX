@@ -14,6 +14,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\PortRuntime\PortInputState.cs" Link="PortInputState.cs" />
     <Compile Include="..\..\src\PortRuntime\PortConfig.cs" Link="PortConfig.cs" />
+    <Compile Include="..\..\src\PortRuntime\PortFs.cs" Link="PortFs.cs" />
   </ItemGroup>
 
 </Project>

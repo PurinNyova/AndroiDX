@@ -27,6 +27,7 @@ namespace PortRuntime.Tests
                 TestTouchFrameTracker();
                 TestSelectPulse();
                 TestPortConfig();
+                TestPortFs();
                 Console.WriteLine("port_input: " + _checks + " checks passed");
                 return 0;
             }
@@ -395,6 +396,25 @@ namespace PortRuntime.Tests
             {
                 if (File.Exists(tmp)) File.Delete(tmp);
             }
+        }
+
+        // Case-insensitive data lookup (Android filesystems are case-sensitive, the game's paths assume Windows).
+        private static void TestPortFs()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "portfs-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "A000", "partner", "partner000001"));
+            File.WriteAllText(Path.Combine(root, "A000", "partner", "partner000001", "Partner.xml"), "x");
+            File.WriteAllText(Path.Combine(root, "A000", "partner", "PartnerSort.xml"), "x");
+            try
+            {
+                Check(PortFs.DirectoryExists(Path.Combine(root, "A000", "Partner")), "dir case-insensitive");
+                Check(!PortFs.DirectoryExists(Path.Combine(root, "A000", "Nope")), "missing dir");
+                var files = PortFs.GetFiles(Path.Combine(root, "A000", "PARTNER"), "partner.xml", SearchOption.AllDirectories);
+                Check(files.Length == 1 && files[0].EndsWith("Partner.xml"), "file pattern case-insensitive");
+                Check(PortFs.GetFiles(Path.Combine(root, "A000", "partner"), "*.xml", SearchOption.TopDirectoryOnly).Length == 1, "wildcard top-only");
+                Check(PortFs.Matches("music000008.acb", "music??????.acb") && !PortFs.Matches("a.xml.bak", "*.xml"), "pattern anchors");
+            }
+            finally { Directory.Delete(root, true); }
         }
     }
 }

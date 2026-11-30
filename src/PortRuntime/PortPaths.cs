@@ -69,6 +69,19 @@ namespace PortRuntime
             if (!string.IsNullOrEmpty(env) && Directory.Exists(env))
                 return env;
 
+            // Folder picked on the launcher screen (dxroid.LauncherActivity writes it to the app's internal files dir).
+            try
+            {
+                // Context.getFilesDir(); persistentDataPath points at external storage when WRITE_EXTERNAL_STORAGE is declared.
+                var picked = File.ReadAllText("/data/data/" + Application.identifier + "/files/data_root.txt").Trim();
+                if (Directory.Exists(picked))
+                    return picked;
+                UnityEngine.Debug.LogWarning("[PortRuntime] picked data folder not readable: " + picked);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception e) { UnityEngine.Debug.LogWarning("[PortRuntime] cannot read data_root.txt: " + e.Message); }
+
             var sdcard = "/sdcard/Android/data/" + Application.identifier + "/files/game";
             if (Directory.Exists(sdcard))
                 return sdcard;

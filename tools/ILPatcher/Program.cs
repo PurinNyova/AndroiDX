@@ -8,6 +8,8 @@ internal static class Program
     private const string ApplicationType = "UnityEngine.Application";
     private const string PortPathsType = "PortRuntime.PortPaths";
     private const string PortInputType = "PortRuntime.PortInput";
+    private const string PortFsType = "PortRuntime.PortFs";
+    private const int DataManagerFsSiteCount = 9;
     private const string AssemblyCSharp = "Assembly-CSharp.dll";
     private const string AssemblyCSharpFirstpass = "Assembly-CSharp-firstpass.dll";
 
@@ -183,6 +185,16 @@ internal static class Program
             jvsCtor.Body.GetILProcessor().Replace(invLoads[0], Instruction.Create(OpCodes.Ldc_I4_0));
             Console.WriteLine($"{AssemblyCSharp}: JvsSwitch invert forced off");
 
+            // Android paths are case-sensitive; DataManager asks for "partner.xml", "Challenge/" etc. that differ in case
+            // from the data (missing partner data crashes ResultProcess.OnStart). Route its directory calls to PortFs.
+            var portFs = portAsm.MainModule.GetType(PortFsType)
+                ?? throw new InvalidOperationException(PortFsType + " not found in " + portRuntimePath);
+            var fsSites = DataManagerFsSites(cs.MainModule, "System.IO.Directory");
+            Expect(fsSites.Count, DataManagerFsSiteCount, "DataManager Directory.Exists/GetFiles sites");
+            foreach (var site in fsSites)
+                site.Operand = cs.MainModule.ImportReference(portFs.Methods.Single(m => m.Name == FsTarget(((MethodReference)site.Operand).Name)));
+            Console.WriteLine($"{AssemblyCSharp}: DataManager Directory.Exists/GetFiles -> PortFs (case-insensitive)");
+
             NormalizePe(cs.MainModule);
             Write(cs, outDir);
             Console.WriteLine($"{AssemblyCSharp}: written as AnyCPU IL-only");
@@ -268,6 +280,18 @@ internal static class Program
     {
         assembly.Write(Path.Combine(outDir, assembly.Name.Name + ".dll"),
             new WriterParameters { WriteSymbols = false });
+    }
+
+    private static string FsTarget(string name) => name == "Exists" ? "DirectoryExists" : name;
+
+    // Every Directory.Exists / Directory.GetFiles(string, string, SearchOption) call in Manager.DataManager.
+    private static List<Instruction> DataManagerFsSites(ModuleDefinition module, string declaringType)
+    {
+        var dm = module.GetType("Manager.DataManager") ?? throw new InvalidOperationException("Manager.DataManager not found");
+        return dm.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Instructions)
+            .Where(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference r && r.DeclaringType.FullName == declaringType
+                && (r.Name == FsTarget("Exists") || r.Name == "Exists" || (r.Name == "GetFiles" && r.Parameters.Count == 3)))
+            .ToList();
     }
 
     private static void Expect(int actual, int expected, string what)
@@ -412,6 +436,9 @@ internal static class Program
                 if (!jvsCtor.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.OpCode == OpCodes.Stfld
                         && ((FieldReference)i.Next.Operand).Name == "_invert"))
                     throw new InvalidOperationException("JvsSwitch::.ctor does not store _invert = false");
+
+                Expect(DataManagerFsSites(module, "System.IO.Directory").Count, 0, "DataManager remaining Directory.Exists/GetFiles sites");
+                Expect(DataManagerFsSites(module, PortFsType).Count, DataManagerFsSiteCount, "DataManager PortFs sites");
 
                 var awake = module.GetType("Main.GameMainObject")?.Methods.SingleOrDefault(m => m.Name == "Awake");
                 string logState = "unknown";
