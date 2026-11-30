@@ -26,6 +26,10 @@
       <HintPath>$(MAIMAI_MANAGED_DIR)\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(MAIMAI_MANAGED_DIR)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.UI">
       <HintPath>$(MAIMAI_MANAGED_DIR)\UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
