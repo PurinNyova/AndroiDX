@@ -3,7 +3,7 @@
 // registration/boot on Android from AquaMai's own initialization (see handoff.md).
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(PortTestMod.TestMod), "PortTestMod", "1.0.0", "AndroiDX")]
+[assembly: MelonInfo(typeof(PortTestMod.TestMod), "PortTestMod", "1.0.0", "DXRoid")]
 [assembly: MelonColor()]
 [assembly: HarmonyDontPatchAll]
 [assembly: MelonGame(null, null)]

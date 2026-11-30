@@ -7,7 +7,7 @@ The pipeline commands are in `README.md`. The DLL patch list is in `tools/ILPatc
 - The game folder `D:\Games\maimai165\maimai DX CiRCLE PLUS (SDEZ 1.65)\Package` is **read-only**. Never run the game, `start.bat`, `inject.exe` or `amdaemon.exe`.
 - Only delete or move files inside `android-port\`. Check free space on D: before large copies (about 70 GB was free). Never copy the full 66 GB StreamingAssets.
 - License is GPL-3. Never commit game files, game DLLs, keychips or APKs. `.gitignore` already excludes `work/`, `upstream/`, `bin/`, `obj/`, `__pycache__/` and `*.apk`.
-- **Repo:** public at https://github.com/PurinNyova/AndroiDX (default branch `master`). Keep `README.md` free of the game's name, and keep its two banners (AI use, disclaimer). **Every master change goes through a PR; do not push to master directly.** Outside PRs are welcome: review the diff (no network, process or file-delete code), build against the **real** game DLLs (contributors only have mocks), run `ILPatcher --verify` and an emulator test before merging. Use merge commits so authorship is kept.
+- **Repo:** public at https://github.com/PurinNyova/DXRoid (default branch `master`). Keep `README.md` free of the game's name, and keep its two banners (AI use, disclaimer). **Every master change goes through a PR; do not push to master directly.** Outside PRs are welcome: review the diff (no network, process or file-delete code), build against the **real** game DLLs (contributors only have mocks), run `ILPatcher --verify` and an emulator test before merging. Use merge commits so authorship is kept.
 - Tooling: uv only (no system Python), pnpm, dotnet 10. No ripgrep; use the built-in grep tool or PowerShell.
 - The maintainer has a Linux server with lots of disk (ask for access details). Use it only if a job needs Linux or lots of disk.
 
@@ -85,7 +85,7 @@ The PC install runs **MelonLoader 0.6.4** with `Mods/AquaMai.dll` (AquaMai 1.8.1
 
 1. Entry screens work (timer fix above, user-confirmed by human test). Continue: guest login → music select → play a song with touch. If a later screen has its own unused-button skip, extend ILPatcher patch `h` the same way.
 2. **Real device: Tab S7, armeabi-v7a APK.** Push the data with `push_boot_data.ps1`, using the device serial. Check the shaders on Adreno (y-flip, TMP SDF text). The 9 unconverted shaders are `Particles/Standard Unlit` instancing blobs and one MSAA blit.
-3. **Audio:** `cri_ware_unity` is a no-op stub. Port maimai-linux's HCA path to AAudio (Oboe).
+3. **Audio: working on MuMu (feat/audio).** Upstream `cri_audio.c` (ACB/AWB, HCA/ADX decode, mixer) is unchanged; its only sink is `dlopen("libpulse-simple.so.0")`. CMake compiles it with `-Ddlopen=port_dlopen` (and dlsym/dlclose), and `src/native/shims/pulse_aaudio.c` answers that one dlopen with `pa_simple_*` on a blocking AAudio stream (48 kHz s16 stereo, ~43 ms queue, reopens after route changes). AAudio needs API 26, so native + minSdk are now 26. Logcat tag `CriAudio`. Not yet tested: underruns with the ≥2-burst buffer, A/V sync in play, the Tab S7.
 4. **Video:** CRI Mana is stubbed. Plan: log the USM key at runtime, then batch-transcode on the PC with NVENC to MP4, played back via MediaCodec.
 5. **Network:** AquaDX (remove encryption, set the server URL); `NetworkProperty` is still loopback.
 6. **Mods:** spike Harmony/MonoMod on Mono ARMv7 for AquaMai and WorldLink. Otherwise port the features as IL patches. The monitor layout is AquaMai's job (see above).
