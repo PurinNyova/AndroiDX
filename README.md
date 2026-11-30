@@ -126,7 +126,7 @@ pwsh -File tools\push_boot_data.ps1 -Package $pkg -Serial <serial>
 
 On the device, the game root is the app's external files folder, `Android/data/<app id>/files/game`, where `<app id>` is the `-AppId` default in `tools/assemble_apk.ps1`. That's where the ini file, `options/`, `<Game>_Data/StreamingAssets` and `Errorlog/` (crash reports) live.
 
-**Data on a microSD card, or kept across uninstalls:** Android deletes the app's folder when you uninstall the app. To avoid that, copy the same layout into a `DXRoid` folder at the root of any storage instead (for example `G:\DXRoid` on a card from the PC). Then open the app, grant "All files access" on the first screen, and tap the folder it lists as `[found]`. Any other folder can be typed in by hand. The choice is remembered.
+**Data on a microSD card, or kept across uninstalls:** Android empties `Android/data/<app id>` on every storage volume, the microSD card included, when you uninstall the app. It also empties it on a *first* install on a device, so data copied there from the PC before the app was ever installed gets wiped. To avoid that, copy the same layout into a `DXRoid` folder at the root of any storage instead (for example `G:\DXRoid` on a card from the PC). Then open the app, grant "All files access" on the first screen, and tap the folder it lists as `[found]`. Any other folder can be typed in by hand. The choice is remembered.
 
 ### 7. Launch
 
