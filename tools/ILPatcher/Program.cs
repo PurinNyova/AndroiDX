@@ -156,6 +156,23 @@ internal static class Program
             gk.Append(Instruction.Create(OpCodes.Ret));
             Console.WriteLine($"{AssemblyCSharp}: PortInput.Update() before UpdateTouchPanel; DebugInput.GetKey -> PortInput.GetKey");
 
+            // ConfirmEntry treats every ring button EXCEPT its two on-screen choices as an operator
+            // hurry-up: tap = -30 s (b__7_1), 200 ms hold = 50x timer speed (b__7_2). On a touch screen
+            // each rim touch mirrors to a ring button, so exploring the entry screen craters the timer.
+            // A phone has no operator hurry-up; both skip lambdas return false.
+            var confirmEntry = cs.MainModule.GetType("Monitor.Entry.Parts.Screens.ConfirmEntry")
+                ?? throw new InvalidOperationException("Monitor.Entry.Parts.Screens.ConfirmEntry not found");
+            foreach (var lambdaName in new[] { "<StateUpdate>b__7_1", "<StateUpdate>b__7_2" })
+            {
+                var lambda = confirmEntry.Methods.SingleOrDefault(m => m.Name == lambdaName)
+                    ?? throw new InvalidOperationException("ConfirmEntry::" + lambdaName + " not found");
+                lambda.Body.Instructions.Clear();
+                var lip = lambda.Body.GetILProcessor();
+                lip.Append(Instruction.Create(OpCodes.Ldc_I4_0));
+                lip.Append(Instruction.Create(OpCodes.Ret));
+            }
+            Console.WriteLine($"{AssemblyCSharp}: ConfirmEntry unused-button skip (-30 s / fast) disabled");
+
             NormalizePe(cs.MainModule);
             Write(cs, outDir);
             Console.WriteLine($"{AssemblyCSharp}: written as AnyCPU IL-only");
@@ -369,6 +386,17 @@ internal static class Program
                     || gkIns[2].OpCode != OpCodes.Ret)
                     throw new InvalidOperationException("DebugInput::GetKey does not delegate to PortInput.GetKey()");
 
+                var confirmEntry = module.GetType("Monitor.Entry.Parts.Screens.ConfirmEntry")
+                    ?? throw new InvalidOperationException("Monitor.Entry.Parts.Screens.ConfirmEntry not found");
+                foreach (var lambdaName in new[] { "<StateUpdate>b__7_1", "<StateUpdate>b__7_2" })
+                {
+                    var lambda = confirmEntry.Methods.SingleOrDefault(m => m.Name == lambdaName)
+                        ?? throw new InvalidOperationException("ConfirmEntry::" + lambdaName + " not found");
+                    var lins = lambda.Body.Instructions;
+                    if (lins.Count != 2 || lins[0].OpCode != OpCodes.Ldc_I4_0 || lins[1].OpCode != OpCodes.Ret)
+                        throw new InvalidOperationException("ConfirmEntry::" + lambdaName + " is not the patched return-false body");
+                }
+
                 var awake = module.GetType("Main.GameMainObject")?.Methods.SingleOrDefault(m => m.Name == "Awake");
                 string logState = "unknown";
                 if (awake != null)
@@ -378,7 +406,7 @@ internal static class Program
                     else if (awake.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled"))
                         logState = "default";
                 }
-                lines.Add($"Checks {AssemblyCSharp}: Config.Init/AfterConfig/!clear, MaintenanceTimer=ret, PortInput.Update/GetKey, unity.log={logState}");
+                lines.Add($"Checks {AssemblyCSharp}: Config.Init/AfterConfig/!clear, MaintenanceTimer=ret, PortInput.Update/GetKey, ConfirmEntry skip lambdas off, unity.log={logState}");
             }
             else if (name == AssemblyCSharpFirstpass)
             {
