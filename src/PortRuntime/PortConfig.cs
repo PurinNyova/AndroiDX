@@ -22,6 +22,9 @@ namespace PortRuntime
         public int SelectHoldFrames { get; private set; }
         public float SelectViewportY { get; private set; }
         public bool StopgapLayout { get; private set; }
+        public bool LoadMods { get; private set; }
+        public bool HarmonyProbe { get; private set; }
+        public bool ModLogToUnity { get; private set; }
 
         public PortConfig()
         {
@@ -30,6 +33,9 @@ namespace PortRuntime
             SelectHoldFrames = DefaultSelectHoldFrames;
             SelectViewportY = DefaultSelectViewportY;
             StopgapLayout = true;
+            LoadMods = true;
+            HarmonyProbe = true;
+            ModLogToUnity = true;
         }
 
         public static PortConfig Current
@@ -115,6 +121,9 @@ namespace PortRuntime
             ApplyEnvKey(getEnv, "MAIMAI_PORT_SELECT_HOLD_FRAMES", "SelectHoldFrames");
             ApplyEnvKey(getEnv, "MAIMAI_PORT_SELECT_VIEWPORT_Y", "SelectViewportY");
             ApplyEnvKey(getEnv, "MAIMAI_PORT_STOPGAP_LAYOUT", "StopgapLayout");
+            ApplyEnvKey(getEnv, "MAIMAI_PORT_LOAD_MODS", "LoadMods");
+            ApplyEnvKey(getEnv, "MAIMAI_PORT_HARMONY_PROBE", "HarmonyProbe");
+            ApplyEnvKey(getEnv, "MAIMAI_PORT_MOD_LOG", "ModLogToUnity");
         }
 
         private void ApplyEnvKey(Func<string, string> getEnv, string envName, string settingKey)
@@ -155,6 +164,24 @@ namespace PortRuntime
                 bool parsed;
                 if (TryParseBool(value, out parsed))
                     StopgapLayout = parsed;
+            }
+            else if (string.Equals(key, "LoadMods", StringComparison.OrdinalIgnoreCase))
+            {
+                bool parsed;
+                if (TryParseBool(value, out parsed))
+                    LoadMods = parsed;
+            }
+            else if (string.Equals(key, "HarmonyProbe", StringComparison.OrdinalIgnoreCase))
+            {
+                bool parsed;
+                if (TryParseBool(value, out parsed))
+                    HarmonyProbe = parsed;
+            }
+            else if (string.Equals(key, "ModLogToUnity", StringComparison.OrdinalIgnoreCase))
+            {
+                bool parsed;
+                if (TryParseBool(value, out parsed))
+                    ModLogToUnity = parsed;
             }
         }
 

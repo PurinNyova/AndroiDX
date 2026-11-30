@@ -329,6 +329,9 @@ namespace PortRuntime.Tests
             Check(def.SelectHoldFrames == 4, "default SelectHoldFrames=4");
             Check(Math.Abs(def.SelectViewportY - 0.77f) < 0.0001f, "default SelectViewportY=0.77");
             Check(def.StopgapLayout, "default StopgapLayout=true");
+            Check(def.LoadMods, "default LoadMods=true");
+            Check(def.HarmonyProbe, "default HarmonyProbe=true");
+            Check(def.ModLogToUnity, "default ModLogToUnity=true");
 
             // Parse INI syntax: sections, comments, whitespace, case-insensitivity.
             const string ini =
@@ -338,13 +341,19 @@ namespace PortRuntime.Tests
                 "MirrorRingButtons=0\n" +
                 "SelectHoldFrames = 8\n" +
                 "SelectViewportY = 0.82 # trailing\n" +
-                "StopgapLayout = false\n";
+                "StopgapLayout = false\n" +
+                "LoadMods = 0\n" +
+                "HarmonyProbe = off\n" +
+                "ModLogToUnity = no\n";
             var parsed = PortConfig.Parse(new StringReader(ini));
             Check(parsed.InputTrace, "parsed InputTrace");
             Check(!parsed.MirrorRingButtons, "parsed MirrorRingButtons");
             Check(parsed.SelectHoldFrames == 8, "parsed SelectHoldFrames");
             Check(Math.Abs(parsed.SelectViewportY - 0.82f) < 0.0001f, "parsed SelectViewportY");
             Check(!parsed.StopgapLayout, "parsed StopgapLayout");
+            Check(!parsed.LoadMods, "parsed LoadMods");
+            Check(!parsed.HarmonyProbe, "parsed HarmonyProbe");
+            Check(!parsed.ModLogToUnity, "parsed ModLogToUnity");
 
             // Clamping and invalid values.
             const string clampIni =
@@ -360,14 +369,17 @@ namespace PortRuntime.Tests
             string tmp = Path.Combine(Path.GetTempPath(), "port_cfg_test_" + Guid.NewGuid().ToString("N") + ".ini");
             try
             {
-                File.WriteAllText(tmp, "InputTrace=0\nMirrorRingButtons=1\nSelectHoldFrames=3\nSelectViewportY=0.75\nStopgapLayout=1\n");
+                File.WriteAllText(tmp, "InputTrace=0\nMirrorRingButtons=1\nSelectHoldFrames=3\nSelectViewportY=0.75\nStopgapLayout=1\nLoadMods=1\nHarmonyProbe=1\nModLogToUnity=1\n");
                 var env = new Dictionary<string, string>
                 {
                     { "MAIMAI_PORT_INPUT_TRACE", "1" },
                     { "MAIMAI_PORT_MIRROR_BUTTONS", "off" },
                     { "MAIMAI_PORT_SELECT_HOLD_FRAMES", "-10" },
                     { "MAIMAI_PORT_SELECT_VIEWPORT_Y", "1.5" },
-                    { "MAIMAI_PORT_STOPGAP_LAYOUT", "no" }
+                    { "MAIMAI_PORT_STOPGAP_LAYOUT", "no" },
+                    { "MAIMAI_PORT_LOAD_MODS", "0" },
+                    { "MAIMAI_PORT_HARMONY_PROBE", "false" },
+                    { "MAIMAI_PORT_MOD_LOG", "off" }
                 };
                 var loaded = PortConfig.Load(tmp, k => env.ContainsKey(k) ? env[k] : null);
                 Check(loaded.InputTrace, "env overrides InputTrace");
@@ -375,6 +387,9 @@ namespace PortRuntime.Tests
                 Check(loaded.SelectHoldFrames == 0, "env clamps negative SelectHoldFrames to 0");
                 Check(loaded.SelectViewportY == 1.0f, "env clamps >1 SelectViewportY to 1");
                 Check(!loaded.StopgapLayout, "env overrides StopgapLayout");
+                Check(!loaded.LoadMods, "env overrides LoadMods");
+                Check(!loaded.HarmonyProbe, "env overrides HarmonyProbe");
+                Check(!loaded.ModLogToUnity, "env overrides ModLogToUnity");
             }
             finally
             {

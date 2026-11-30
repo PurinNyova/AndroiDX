@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Same identity as the APK's stock copy so every System.Drawing reference binds to it. -->
+    <AssemblyName>System.Drawing</AssemblyName>
+    <RootNamespace>System.Drawing</RootNamespace>
+    <TargetFramework>net472</TargetFramework>
+    <Version>4.0.0.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="System.Drawing.cs" />
+  </ItemGroup>
+</Project>
