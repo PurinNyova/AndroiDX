@@ -1,15 +1,121 @@
-# Starter AquaMai config for the Android port. AquaMai rewrites this file into its
-# canonical (fully commented) form at the first successful boot; edit it there.
+# Minimal bring-up AquaMai config for the Android port.
+# AquaMai rewrites this file into its canonical (fully commented) form on the first
+# successful boot; edit it on the device once basic mod boot is confirmed.
+#
+# During Android bring-up, all non-essential defaultOn sections are explicitly disabled to
+# avoid applying 100+ Harmony detours (~230 ms+ each under Android Mono DynDll probing).
+# Re-enable sections incrementally (e.g. GameSystem.SinglePlayer, GameSystem.RemoveEncryption)
+# once TouchToButtonInput boots cleanly.
 Version = "2.5"
 
 [General]
 Locale = "en"
 
-# Touch actions map to ring buttons in menus (A1..A8 -> Button01..Button08,
-# long-push on the center sensors C1/C2 = Select).
+# Target bring-up feature: touch actions map to ring buttons in menus
+# (A1..A8 -> Button01..Button08, long-push on C1/C2 = Select).
 [GameSystem.TouchToButtonInput]
 
-# The default-on Windows crash reporter must not run on Android: it extracts
-# AquaMai.ErrorReport.exe and Process.Starts it when the game reports an error.
+# --- Disabled Windows-only / crash / UI helpers ---
 [Utils.ShowErrorLog]
+Disabled = true
+
+[Utils.ShowNetErrorDetail]
+Disabled = true
+
+[UX.NoAmDaemonAlert]
+Disabled = true
+
+[UX.Hide1879]
+Disabled = true
+
+[UX.TestModeHook]
+Disabled = true
+
+[UX.ImmediateSave]
+Disabled = true
+
+[UX.DontRuinMyAccount]
+Disabled = true
+
+[UX.GrantFinalGateKey]
+Disabled = true
+
+# --- Disabled duplicates / network sections (already in ILPatcher/AMDaemonFake or not needed yet) ---
+[Fix.DisableReboot]
+Disabled = true
+
+[GameSettings.ForceAsServer]
+Disabled = true
+
+[GameSystem.RemoveEncryption]
+Disabled = true
+
+[Tweaks.IgnoreAimeServerError]
+Disabled = true
+
+[Tweaks.SkipUserVersionCheck]
+Disabled = true
+
+[Enhancement.ServerNotice]
+Disabled = true
+
+[Fancy.IgnoreCommercialTimeout]
+Disabled = true
+
+# --- Disabled defaultOn startup/asset/fix sections for fast bring-up ---
+[Tweaks.TimeSaving.SkipStartupDelays]
+Disabled = true
+
+[Tweaks.TimeSaving.SkipStartupWarning]
+Disabled = true
+
+[GameSystem.OptionLoadFix]
+Disabled = true
+
+[GameSystem.AddPlayCountWhenQuickRetry]
+Disabled = true
+
+[GameSystem.Assets.IgnoreLoadFailedAssetBundle]
+Disabled = true
+
+[GameSystem.Assets.LoadAssetBundleWithoutManifest]
+Disabled = true
+
+[GameSystem.Assets.LoadLocalImages]
+Disabled = true
+
+[GameSystem.Assets.MovieLoader]
+Disabled = true
+
+[Fancy.GamePlay.ExtendNotesPool]
+Disabled = true
+
+[Fix.Common]
+Disabled = true
+
+[Fix.DebugFeature]
+Disabled = true
+
+[Fix.FixCheckAuth]
+Disabled = true
+
+[Fix.FixConnSlide]
+Disabled = true
+
+[Fix.FixLevelDisplay]
+Disabled = true
+
+[Fix.FixLongMusicRestart]
+Disabled = true
+
+[Fix.FixSlideAutoPlay]
+Disabled = true
+
+[Fix.MaimollerFix]
+Disabled = true
+
+[Fix.Stability.FixMissingCharaCrash]
+Disabled = true
+
+[Fix.Stability.SanitizeUserData]
 Disabled = true
