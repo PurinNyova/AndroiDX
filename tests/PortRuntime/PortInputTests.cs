@@ -28,6 +28,7 @@ namespace PortRuntime.Tests
                 TestSelectPulse();
                 TestPortConfig();
                 TestPortFs();
+                TestPortXml();
                 Console.WriteLine("port_input: " + _checks + " checks passed");
                 return 0;
             }
@@ -416,5 +417,27 @@ namespace PortRuntime.Tests
             }
             finally { Directory.Delete(root, true); }
         }
+
+        // Cached serializer must be reused per type and still deserialize every file correctly.
+        private static void TestPortXml()
+        {
+            var a = PortXml.Serializer(typeof(XmlRow));
+            Check(ReferenceEquals(a, PortXml.Serializer(typeof(XmlRow))), "serializer cached per type");
+            Check(!ReferenceEquals(a, PortXml.Serializer(typeof(Wrap))), "distinct types distinct serializers");
+            System.Xml.Serialization.XmlSerializer other = null;
+            var t = new System.Threading.Thread(() => other = PortXml.Serializer(typeof(XmlRow)));
+            t.Start(); t.Join();
+            Check(other != null && !ReferenceEquals(a, other), "per-thread cache");
+            for (int i = 0; i < 3; i++)
+            {
+                var row = (XmlRow)a.Deserialize(new StringReader("<XmlRow><id>" + i + "</id><name>n" + i + "</name></XmlRow>"));
+                Check(row.id == i && row.name == "n" + i, "reused serializer deserializes file " + i);
+            }
+        }
     }
+
+#pragma warning disable 0649
+    public class XmlRow { public int id; public string name; }
+    public class Wrap { public int v; }
+#pragma warning restore 0649
 }

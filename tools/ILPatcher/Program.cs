@@ -9,6 +9,7 @@ internal static class Program
     private const string PortPathsType = "PortRuntime.PortPaths";
     private const string PortInputType = "PortRuntime.PortInput";
     private const string PortFsType = "PortRuntime.PortFs";
+    private const string PortXmlType = "PortRuntime.PortXml";
     private const int DataManagerFsSiteCount = 9;
     private const string AssemblyCSharp = "Assembly-CSharp.dll";
     private const string AssemblyCSharpFirstpass = "Assembly-CSharp-firstpass.dll";
@@ -195,6 +196,16 @@ internal static class Program
                 site.Operand = cs.MainModule.ImportReference(portFs.Methods.Single(m => m.Name == FsTarget(((MethodReference)site.Operand).Name)));
             Console.WriteLine($"{AssemblyCSharp}: DataManager Directory.Exists/GetFiles -> PortFs (case-insensitive)");
 
+            // One XmlSerializer per data file is cheap on the game's Mono BCL (cached) but a full reflection
+            // type import per file on IL2CPP's unityaot BCL. Cache it per type.
+            var portXml = portAsm.MainModule.GetType(PortXmlType)
+                ?? throw new InvalidOperationException(PortXmlType + " not found in " + portRuntimePath);
+            var xmlSites = XmlSerializerSites(cs.MainModule, OpCodes.Newobj);
+            Expect(xmlSites.Count, 1, "DataManager::Deserialize new XmlSerializer(Type) sites");
+            xmlSites[0].OpCode = OpCodes.Call;
+            xmlSites[0].Operand = cs.MainModule.ImportReference(portXml.Methods.Single(m => m.Name == "Serializer"));
+            Console.WriteLine($"{AssemblyCSharp}: DataManager::Deserialize XmlSerializer -> PortXml.Serializer (cached per type)");
+
             NormalizePe(cs.MainModule);
             Write(cs, outDir);
             Console.WriteLine($"{AssemblyCSharp}: written as AnyCPU IL-only");
@@ -292,6 +303,17 @@ internal static class Program
             .Where(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference r && r.DeclaringType.FullName == declaringType
                 && (r.Name == FsTarget("Exists") || r.Name == "Exists" || (r.Name == "GetFiles" && r.Parameters.Count == 3)))
             .ToList();
+    }
+
+    // new XmlSerializer(Type) in DataManager::Deserialize (Newobj), or its patched PortXml.Serializer(Type) call.
+    private static List<Instruction> XmlSerializerSites(ModuleDefinition module, OpCode op)
+    {
+        var dm = module.GetType("Manager.DataManager") ?? throw new InvalidOperationException("Manager.DataManager not found");
+        var de = dm.Methods.Single(m => m.Name == "Deserialize" && m.HasBody);
+        return de.Body.Instructions.Where(i => i.OpCode == op && i.Operand is MethodReference r
+            && (op == OpCodes.Newobj
+                ? r.DeclaringType.FullName == "System.Xml.Serialization.XmlSerializer" && r.Parameters.Count == 1 && r.Parameters[0].ParameterType.FullName == "System.Type"
+                : r.DeclaringType.FullName == PortXmlType && r.Name == "Serializer")).ToList();
     }
 
     private static void Expect(int actual, int expected, string what)
@@ -439,6 +461,8 @@ internal static class Program
 
                 Expect(DataManagerFsSites(module, "System.IO.Directory").Count, 0, "DataManager remaining Directory.Exists/GetFiles sites");
                 Expect(DataManagerFsSites(module, PortFsType).Count, DataManagerFsSiteCount, "DataManager PortFs sites");
+                Expect(XmlSerializerSites(module, OpCodes.Newobj).Count, 0, "DataManager::Deserialize remaining new XmlSerializer(Type)");
+                Expect(XmlSerializerSites(module, OpCodes.Call).Count, 1, "DataManager::Deserialize PortXml.Serializer sites");
 
                 var awake = module.GetType("Main.GameMainObject")?.Methods.SingleOrDefault(m => m.Name == "Awake");
                 string logState = "unknown";
