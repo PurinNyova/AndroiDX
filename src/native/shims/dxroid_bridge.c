@@ -36,6 +36,8 @@ static struct {
 } g_s;
 static atomic_flag g_lock = ATOMIC_FLAG_INIT; // set_sensors (game thread) vs hit tests (UI thread); both are short
 static _Atomic uint64_t g_ptr[MAX_POINTERS], g_latch;
+static _Atomic uint32_t g_samples; // every touch sample ever hit-tested (menu: samples per frame)
+static _Atomic float g_radius_view; // finger radius as a fraction of the screen width (menu: finger circles)
 
 static void lock(void) { while (atomic_flag_test_and_set_explicit(&g_lock, memory_order_acquire)) {} }
 static void unlock(void) { atomic_flag_clear_explicit(&g_lock, memory_order_release); }
@@ -88,6 +90,7 @@ EXPORT int dxroid_set_sensors(const float *xy, const int *counts, const int *bit
     }
     g_s.n = n; g_s.r2 = radius * radius; g_s.w = w; g_s.h = h;
     unlock();
+    atomic_store(&g_radius_view, radius / w);
     return 1;
 }
 
@@ -100,6 +103,7 @@ EXPORT void dxroid_touch_event(int id, int action, const float *xy, int n) {
     lock();
     for (int i = 0; i < n; i++) { last = hit(xy[2 * i] * g_s.w, (1 - xy[2 * i + 1]) * g_s.h); any |= last; }
     unlock();
+    if (n > 0) atomic_fetch_add(&g_samples, (uint32_t)n);
     atomic_fetch_or(&g_latch, any);
     atomic_store(&g_ptr[id], action == 1 ? 0 : last);
 }
@@ -115,6 +119,21 @@ EXPORT int dxroid_touch_mode(int ini) {
 }
 
 EXPORT void dxroid_set_touch_mode(int events) { atomic_store(&g_mode, events ? 1 : 0); }
+
+// Finger radius in thousandths of the panel width: -1 until seeded from port.ini's TouchRadius; the menu slider sets it.
+static _Atomic int g_radius_milli = -1;
+
+EXPORT int dxroid_touch_radius(int ini_milli) {
+    int unset = -1;
+    atomic_compare_exchange_strong(&g_radius_milli, &unset, ini_milli < 0 ? 0 : ini_milli);
+    return atomic_load(&g_radius_milli);
+}
+
+EXPORT void dxroid_set_touch_radius(int milli) { atomic_store(&g_radius_milli, milli < 0 ? 0 : milli > 100 ? 100 : milli); }
+
+EXPORT uint32_t dxroid_touch_samples(void) { return atomic_load(&g_samples); }
+
+EXPORT float dxroid_radius_view(void) { return atomic_load(&g_radius_view); }
 
 // Sensors under a finger now, plus every sensor any sample crossed since the last call. Game thread, once per frame.
 EXPORT uint64_t dxroid_take_touch(void) {
@@ -176,6 +195,27 @@ JNIEXPORT void JNICALL Java_dxroid_Bridge_setTouchMode(JNIEnv *env, jclass cls, 
     (void)env; (void)cls;
     dxroid_set_touch_mode(events);
 }
+
+JNIEXPORT jint JNICALL Java_dxroid_Bridge_touchRadius(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    return atomic_load(&g_radius_milli);
+}
+
+JNIEXPORT void JNICALL Java_dxroid_Bridge_setTouchRadius(JNIEnv *env, jclass cls, jint milli) {
+    (void)env; (void)cls;
+    dxroid_set_touch_radius(milli);
+}
+
+JNIEXPORT jint JNICALL Java_dxroid_Bridge_touchSamples(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    return (jint)dxroid_touch_samples();
+}
+
+JNIEXPORT jfloat JNICALL Java_dxroid_Bridge_radiusView(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    return dxroid_radius_view();
+}
+
 
 JNIEXPORT void JNICALL Java_dxroid_Bridge_touchEvent(JNIEnv *env, jclass cls, jint id, jint action, jfloatArray xy, jint n) {
     (void)cls;

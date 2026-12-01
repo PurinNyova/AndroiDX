@@ -176,8 +176,9 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 
 - **Cabinet buttons:** TEST, SERVICE and SELECT, held while your finger is down. TEST opens the operator test menu.
 - **Overlays:** a performance graph (frame times with 60/30 fps lines, FPS, RAM and CPU of the app), a live map of the 34 touch sensors the game sees, and a log viewer (this app's logcat, with an errors-only filter).
-- **Touch:** switch between event touch (every touch sample, with a finger size) and the old once-per-frame reading, live, to compare. It starts from `TouchEvents` in `port.ini` each launch.
-- **App:** keep the screen on (default on), save the full log to `<data folder>/logs/`, and quit (long press).
+- **Touch:** switch between event touch (every touch sample, with a finger size) and the old once-per-frame reading, and a finger size slider, both live. They start from `TouchEvents` / `TouchRadius` in `port.ini` each launch. With the touch map on, each finger is drawn as a circle the size the game uses.
+- **Performance graph extras:** device temperature (and Android's throttling level, when it reports one) and touch samples per game frame.
+- **App:** restart the game (long press), keep the screen on (default on), save the full log to `<data folder>/logs/`, and quit (long press).
 
 ### Optional: tweaks and mods
 

@@ -107,6 +107,8 @@ $manifest = "$root\work\apk\AndroidManifest.xml"
         android:launchMode="singleTask" android:exported="true">
       <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
     </activity>
+    <activity android:name="dxroid.RestartActivity" android:process=":restart" android:exported="false"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true" android:excludeFromRecents="true" />
   </application>
 </manifest>
 "@ | Set-Content $manifest -Encoding utf8

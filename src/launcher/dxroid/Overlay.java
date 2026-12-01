@@ -19,6 +19,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -50,6 +51,7 @@ final class Overlay extends FrameLayout {
     private final ScrollView menu;
     private final PerfHud perf;
     private final TouchMap touchMap;
+    private final Fingers fingers;
     private final LinearLayout logPanel;
     private final TextView logText;
     private final ScrollView logScroll;
@@ -61,8 +63,10 @@ final class Overlay extends FrameLayout {
         this.act = act;
         dp = getResources().getDisplayMetrics().density;
 
+        fingers = new Fingers(act);
+        addView(fingers, new LayoutParams(-1, -1));
         perf = new PerfHud(act);
-        addView(perf, new LayoutParams(px(260), px(118), Gravity.TOP | Gravity.LEFT));
+        addView(perf, new LayoutParams(px(260), px(132), Gravity.TOP | Gravity.LEFT));
         touchMap = new TouchMap(act);
         addView(touchMap, new LayoutParams(px(232), px(118), Gravity.TOP | Gravity.RIGHT));
 
@@ -139,6 +143,19 @@ final class Overlay extends FrameLayout {
             if (!syncing) Bridge.setTouchMode(on);
         });
         col.addView(touchMode);
+        radiusLabel = label("", 13, Color.WHITE);
+        col.addView(radiusLabel);
+        radius = new SeekBar(act);
+        radius.setMax(100); // thousandths of the panel width, same clamp as port.ini's TouchRadius (0..0.1)
+        radius.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                radiusLabel.setText(String.format(Locale.US, "Finger size: %.3f%s", v / 1000f, v == 0 ? " (point)" : ""));
+                if (user) Bridge.setTouchRadius(v);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        col.addView(radius);
 
         col.addView(section("App"));
         Switch screen = new Switch(act);
@@ -152,6 +169,9 @@ final class Overlay extends FrameLayout {
         Button quit = smallButton("Quit (hold)", v -> toast("Hold to quit"));
         quit.setOnLongClickListener(v -> { act.finishAffinity(); Process.killProcess(Process.myPid()); return true; });
         app.addView(quit);
+        Button restart = smallButton("Restart (hold)", v -> toast("Hold to restart the game"));
+        restart.setOnLongClickListener(v -> { act.restart(); return true; });
+        app.addView(restart);
         app.addView(smallButton("Close", v -> showMenu(false)));
         col.addView(app);
 
@@ -163,15 +183,21 @@ final class Overlay extends FrameLayout {
 
     private Switch touchMode;
     private boolean syncing;
+    private SeekBar radius;
+    private TextView radiusLabel;
 
     private void showMenu(boolean on) {
         if (on) {
-            // Mode is -1 until the game starts reading touch (port.ini's TouchEvents seeds it); locked until then.
+            // Both are -1 until the game starts reading touch (port.ini seeds them); locked until then.
             int m = Bridge.OK ? Bridge.touchMode() : -1;
             syncing = true;
             touchMode.setChecked(m != 0);
             syncing = false;
             touchMode.setEnabled(m >= 0);
+            int r = Bridge.OK ? Bridge.touchRadius() : -1;
+            radius.setProgress(Math.max(0, r));
+            radius.setEnabled(r >= 0);
+            if (r < 0) radiusLabel.setText("Finger size: (starts with the game)");
         }
         menu.setVisibility(on ? VISIBLE : GONE);
         fab.wake();
@@ -213,6 +239,7 @@ final class Overlay extends FrameLayout {
         boolean l = prefs().getBoolean("logs", false);
         perf.setVisibility(p ? VISIBLE : GONE);
         touchMap.setVisibility(t ? VISIBLE : GONE);
+        fingers.setVisibility(t ? VISIBLE : GONE);
         logPanel.setVisibility(l ? VISIBLE : GONE);
         if (l) refreshLog(true);
         if ((p || t || l) && !ticking) { ticking = true; ui.postDelayed(this::tick, TICK_MS); }
@@ -222,7 +249,7 @@ final class Overlay extends FrameLayout {
         boolean p = perf.getVisibility() == VISIBLE, t = touchMap.getVisibility() == VISIBLE, l = logPanel.getVisibility() == VISIBLE;
         if (stopped || !(p || t || l)) { ticking = false; return; }
         if (p) perf.update();
-        if (t) touchMap.update();
+        if (t) { touchMap.update(); fingers.invalidate(); } // picks up finger-size changes
         if (l) refreshLog(false);
         ui.postDelayed(this::tick, TICK_MS);
     }
@@ -434,9 +461,9 @@ final class Overlay extends FrameLayout {
         private static final int N = 120;
         private final float[] frames = new float[240];
         private final Paint bar = new Paint(), line = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int count, lastTotal;
+        private int count, lastTotal, lastSamples, lastSampleFrames;
         private long lastTotalChange, lastProcMs, lastCpuTicks;
-        private String header = "waiting for game frames...", mem = "", cpu = "";
+        private String header = "waiting for game frames...", mem = "", cpu = "", heat = "", touch = "";
 
         PerfHud(Context c) {
             super(c);
@@ -482,13 +509,20 @@ final class Overlay extends FrameLayout {
             } catch (Exception ignored) {
             }
             lastProcMs = now;
+            heat = act.thermal();
+            // Touch samples Android delivered per game frame over the last second (>1 means event touch catches more).
+            int s = Bridge.touchSamples(), fr = lastTotal - lastSampleFrames;
+            touch = fr > 0 ? String.format(Locale.US, "touch %.1f samples/frame", (s - lastSamples) / (float) fr) : "";
+            lastSamples = s;
+            lastSampleFrames = lastTotal;
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float pad = px(6), top = px(36), w = getWidth() - 2 * pad, h = getHeight() - top - pad;
+            float pad = px(6), top = px(50), w = getWidth() - 2 * pad, h = getHeight() - top - pad;
             c.drawText(header, pad, px(14), text);
-            c.drawText(mem + "   " + cpu, pad, px(29), text);
+            c.drawText(mem + "   " + cpu + "   " + heat, pad, px(29), text);
+            c.drawText(touch, pad, px(43), text);
             // 50 ms = full height; guide lines at 60 fps and 30 fps.
             line.setColor(Color.argb(120, 120, 255, 120));
             float y60 = top + h - h * 16.7f / 50f, y30 = top + h - h * 33.3f / 50f;
@@ -505,6 +539,46 @@ final class Overlay extends FrameLayout {
                 c.drawRect(x, top + h - bh, x + Math.max(1, bw - 1), top + h, bar);
             }
         }
+    }
+
+    // ---- finger circles: where each finger is and how big the game treats it (shown with the touch map) ----
+
+    private final class Fingers extends View {
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float[] xs = new float[10], ys = new float[10];
+        private int n;
+
+        Fingers(Context c) {
+            super(c);
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(Math.max(2, px(2)));
+            ring.setColor(Color.argb(220, 80, 220, 255));
+            dot.setColor(Color.argb(220, 255, 255, 255));
+        }
+
+        void set(MotionEvent e) {
+            int a = e.getActionMasked(), idx = e.getActionIndex(), k = 0;
+            if (a != MotionEvent.ACTION_UP && a != MotionEvent.ACTION_CANCEL)
+                for (int p = 0; p < e.getPointerCount() && k < xs.length; p++) {
+                    if (a == MotionEvent.ACTION_POINTER_UP && p == idx) continue;
+                    xs[k] = e.getX(p); ys[k] = e.getY(p); k++;
+                }
+            n = k;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float r = Math.max(px(2), Bridge.radiusView() * getWidth()); // same circle the native hit test uses
+            for (int i = 0; i < n; i++) {
+                c.drawCircle(xs[i], ys[i], r, ring);
+                c.drawCircle(xs[i], ys[i], px(2), dot);
+            }
+        }
+    }
+
+    void onGameTouch(MotionEvent e) {
+        if (fingers.getVisibility() == VISIBLE) fingers.set(e);
     }
 
     // ---- touch sensor map ----

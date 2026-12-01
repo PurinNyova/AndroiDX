@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dxroid;
 
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.os.Process;
+import java.util.Locale;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -18,7 +25,26 @@ public class GameActivity extends UnityPlayerActivity {
         addContentView(overlay, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         keepScreenOn(overlay.prefs().getBoolean("keepScreenOn", true));
         // Only touches that reach the game view land here (not the menu); false lets Unity handle them as before.
-        if (Bridge.OK) mUnityPlayer.setOnTouchListener((v, e) -> { feedTouch(e); return false; });
+        if (Bridge.OK) mUnityPlayer.setOnTouchListener((v, e) -> { feedTouch(e); overlay.onGameTouch(e); return false; });
+    }
+
+    /** Battery temperature, plus Android's thermal throttling level where the OS reports it (Android 10+). */
+    String thermal() {
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int t = b == null ? Integer.MIN_VALUE : b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+        String s = t == Integer.MIN_VALUE ? "" : String.format(Locale.US, "%.1f°C", t / 10f);
+        if (Build.VERSION.SDK_INT >= 29) {
+            int st = ((PowerManager) getSystemService(POWER_SERVICE)).getCurrentThermalStatus();
+            String[] names = {"", "light", "moderate", "severe", "critical", "emergency", "shutdown"};
+            if (st > 0 && st < names.length) s += " throttle:" + names[st];
+        }
+        return s;
+    }
+
+    /** Unity can't start twice in one process: a helper in its own process waits for this one to die, then relaunches. */
+    void restart() {
+        // RestartActivity kills this process once it's up; killing it here could cancel the launch.
+        startActivity(new Intent(this, RestartActivity.class).putExtra("pid", Process.myPid()));
     }
 
     // Gestures the Unity view declines fall through to here; feeding one event twice is harmless (OR latch).

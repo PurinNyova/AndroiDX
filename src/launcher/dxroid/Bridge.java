@@ -23,6 +23,13 @@ final class Bridge {
     /** -1 before the game starts reading touch, else 1 = event touch, 0 = old per-frame reading. */
     static native int touchMode();
     static native void setTouchMode(boolean events);
+    /** Finger radius in thousandths of the panel width; -1 before the game starts reading touch. */
+    static native int touchRadius();
+    static native void setTouchRadius(int milli);
+    /** Touch samples hit-tested so far (all pointers). */
+    static native int touchSamples();
+    /** Finger radius as a fraction of the screen width, as last applied by the game (0 until then). */
+    static native float radiusView();
 
     private Bridge() {}
 }

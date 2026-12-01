@@ -132,7 +132,7 @@ namespace PortRuntime
             if (cfg.StopgapLayout)
                 EnsureLayout();
             bool touchEvents = PortOverlay.TouchEvents(cfg.TouchEvents);
-            EnsureSensors(panel, cfg.TouchRadius); // always, so the menu can switch event touch on live
+            EnsureSensors(panel, PortOverlay.TouchRadius(cfg.TouchRadius)); // always, so the menu can switch event touch on live
 
             var cam = Camera.main;
             bool allowSelectZone = cfg.SelectHoldFrames > 0 && cam != null;
@@ -209,6 +209,7 @@ namespace PortRuntime
         private static uint _lastRaw;
         private static MouseTouchPanel _sensorPanel;
         private static int _sensorWidth, _sensorHeight, _sensorBake = -1;
+        private static float _sensorRadius = -1;
         private static int _layoutBake; // bumped whenever EnsureLayout re-bakes the polygons
 
         // Sends the panel's sensor polygons (already baked to screen pixels by MeshButton.Awake) to libdxroid
@@ -216,7 +217,8 @@ namespace PortRuntime
         private static void EnsureSensors(MouseTouchPanel panel, float radiusFrac)
         {
             int w = Screen.width, h = Screen.height;
-            if (ReferenceEquals(panel, _sensorPanel) && w == _sensorWidth && h == _sensorHeight && _layoutBake == _sensorBake)
+            if (ReferenceEquals(panel, _sensorPanel) && w == _sensorWidth && h == _sensorHeight && _layoutBake == _sensorBake
+                && radiusFrac == _sensorRadius)
                 return;
             if (_buttonListField == null)
                 _buttonListField = typeof(MouseTouchPanel).GetField("buttonList", Any);
@@ -255,6 +257,7 @@ namespace PortRuntime
             _sensorWidth = w;
             _sensorHeight = h;
             _sensorBake = _layoutBake;
+            _sensorRadius = radiusFrac;
             if (PortConfig.Current.InputTrace)
                 UnityEngine.Debug.Log("[PortInput] event touch: " + counts.Count + " sensors, radius " + radius.ToString("0.0")
                     + "px, screen " + w + "x" + h + ", ready=" + PortOverlay.TouchReady);
@@ -358,6 +361,7 @@ namespace PortRuntime
             _traced = 0;
             _sensorPanel = null;
             _sensorBake = -1;
+            _sensorRadius = -1;
         }
     }
 }

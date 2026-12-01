@@ -66,6 +66,15 @@ int main(void) {
     CHECK(dxroid_touch_mode(0) == 1);                          // later ini value ignored
     dxroid_set_touch_mode(0);                                  // menu flips it
     CHECK(dxroid_touch_mode(1) == 0);
+
+    CHECK(dxroid_touch_radius(20) == 20);                      // seeded once
+    CHECK(dxroid_touch_radius(5) == 20);
+    dxroid_set_touch_radius(500);                              // slider clamps to 0..100
+    CHECK(dxroid_touch_radius(5) == 100);
+    uint32_t s0 = dxroid_touch_samples();
+    dxroid_touch_event(0, 0, slide, 3);
+    CHECK(dxroid_touch_samples() - s0 == 3);
+    CHECK(dxroid_radius_view() == 0.02f);                      // radius 2 on a 100-wide screen
     printf("dxroid_bridge: %d checks passed\n", checks);
     return 0;
 }
