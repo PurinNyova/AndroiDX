@@ -28,6 +28,15 @@ public class GameActivity extends UnityPlayerActivity {
         if (Bridge.OK) mUnityPlayer.setOnTouchListener((v, e) -> { feedTouch(e); overlay.onGameTouch(e); return false; });
     }
 
+    // Render thread choice from the menu; Unity reads these flags only at startup, hence "restart" in the menu.
+    @Override
+    protected String updateUnityCommandLineArguments(String cmdLine) {
+        int t = getSharedPreferences("dxroid", MODE_PRIVATE).getInt("gfxThread", 0);
+        String flag = t == 1 ? "-force-gfx-mt" : t == 2 ? "-force-gfx-st" : null;
+        if (flag == null) return cmdLine;
+        return cmdLine == null || cmdLine.isEmpty() ? flag : cmdLine + " " + flag;
+    }
+
     /** Battery temperature, plus Android's thermal throttling level where the OS reports it (Android 10+). */
     String thermal() {
         Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

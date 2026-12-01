@@ -75,6 +75,10 @@ int main(void) {
     dxroid_touch_event(0, 0, slide, 3);
     CHECK(dxroid_touch_samples() - s0 == 3);
     CHECK(dxroid_radius_view() == 0.02f);                      // radius 2 on a 100-wide screen
+
+    CHECK(dxroid_gfx() == 0);                                  // untouched until the menu sets it
+    dxroid_set_gfx(60 | 4 << 8 | 100 << 16);
+    CHECK(dxroid_gfx() == (60 | 4 << 8 | 100 << 16));
     printf("dxroid_bridge: %d checks passed\n", checks);
     return 0;
 }
