@@ -198,5 +198,64 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 | `tools/ApiSkeletonGen` | AMDaemon stub generator and API verifier |
 | `tools/*.py` | data, bundle and shader retargeting |
 | `docs/` | P/Invoke diff and shader spike notes |
+| `tests/` | PortRuntime host tests (input latch, tracker, config) |
 
 Don't commit anything from `work/` (it holds derived game data), game DLLs, keychips, or APKs.
+
+### Architecture in one page
+
+The game's own code is never decompiled or recompiled. Instead, a stock Unity Android player runs the original managed DLLs after a **static IL rewrite**, and everything Windows- or cabinet-specific is answered by shims.
+
+```mermaid
+flowchart TB
+    subgraph build["Build time (PC, repo tools)"]
+        dump["Your game dump (read-only)"]
+        dump -->|"retarget_data + inject_gles3_shaders<br/>+ retarget_bundles"| data["Android game data<br/>→ device storage / microSD"]
+        dump -->|"ILPatcher (Mono.Cecil)<br/>verify before use"| dlls["Patched game DLLs<br/>with hooks into PortRuntime"]
+    end
+
+    subgraph run["Inside the APK, at runtime"]
+        unity["Stock Unity 2018.4.7f1 player<br/>Mono x86/ARMv7 · IL2CPP ARM64"]
+        game["Original game DLLs (patched in place)"]
+        fake["AMDaemonFake<br/>cabinet-daemon stubs"]
+        portrt["PortRuntime (C#)<br/>config · layout · touch mapping · graphics"]
+        shims["Upstream CRI shims<br/>audio → AAudio · video → MediaCodec"]
+        bridge["libdxroid.so<br/>button / touch / graphics state (C11 atomics)"]
+        java["Java launcher dxroid.*<br/>data picker · overlay menu · touch feed"]
+    end
+
+    dlls --> unity
+    unity --> game
+    game <-->|"thinks a cabinet daemon answers"| fake
+    game -->|"injected hooks:<br/>PortInput.Update · GetKey"| portrt
+    portrt <-->|"P/Invoke"| bridge
+    java <-->|"JNI dxroid.Bridge"| bridge
+    unity <-->|"CRI dlopen → port_dlsym redirect"| shims
+    java -->|"render-thread cmdline flag"| unity
+    ini["port.ini (data folder)"] --> portrt
+    prefs["SharedPreferences → packed int<br/>fps · MSAA · resolution"] -->|"via the bridge"| portrt
+    data -->|"game root"| ini
+```
+
+**Touch, end to end** — the path every finger takes:
+
+```mermaid
+flowchart LR
+    ev["Android MotionEvent<br/>every sample, batched history included"] -->|"JNI dxroid.Bridge"| hit["libdxroid hit test<br/>point-in-polygon + finger radius<br/>over 34 sensor polygons"]
+    hit --> bits["atomic sensor bits<br/>+ every sensor crossed since last frame"]
+    bits -->|"P/Invoke TakeTouch"| pi["PortInput → TpNow sensors<br/>rim zones mirror ring buttons 1–8<br/>top of screen = Select"]
+    pi --> game["InputManager.UpdateTouchPanel"]
+    menu["Finger size slider<br/>(floating menu, live)"] -.-> hit
+```
+
+Layer by layer:
+
+1. **Stock player + your data.** The APK wraps an unmodified Unity 2018.4.7f1 Android player. The game data is your own dump, converted for Android once by `tools/retarget_data.py` (player settings), `tools/inject_gles3_shaders.py` (DXBC → GLSL ES) and `tools/retarget_bundles.py` (~13k asset bundles).
+2. **IL rewrite.** `tools/ILPatcher` patches the game DLLs with Mono.Cecil: paths point at the device data folder instead of Windows paths, the cabinet's maintenance/opening-hours timers are neutralised, the entry-screen hurry-up bug is fixed, and calls into the port are injected: `PortInput.Update()` before the game's touch read and `PortInput.GetKey()` replacing the stub button reader. `--verify` re-reads every patched body.
+3. **PortRuntime (C#).** `src/PortRuntime` is called by those injected hooks: config (`port.ini`), sensor layout (camera/`MeshButton` re-bake), touch → 34-sensor / ring-button mapping, the optional mod boot, and `PortOverlay` (P/Invoke into the native bridge) for the performance HUD and graphics settings.
+4. **Native (C).** The upstream Linux re-host's CRI shims decode audio and video unchanged: their `dlopen("libpulse")`/`dlopen("libvpx")` are redirected by `src/native/shims/port_redirect.c` to an AAudio sink and a MediaCodec VP9 decoder. `libdxroid.so` (`dxroid_bridge.c`) is the port's own bridge: button/touch/graphics state in C11 atomics, shared by JNI from Java and P/Invoke from C#.
+5. **Java launcher.** `src/launcher` (`dxroid.*`) picks and remembers the data folder, feeds every `MotionEvent` into the native bridge, adds the render-thread command-line flag, and draws the floating overlay menu (cabinet buttons, HUDs, touch map, log viewer, graphics settings) over the Unity view.
+
+Settings flow: `port.ini` configures the game-side runtime; the launcher's SharedPreferences configure the overlay, and graphics settings cross into the game as one packed int through the bridge. `src/AMDaemonFake` (generated stubs + hand-written partials) makes the game believe a cabinet daemon is answering, so coin/Network/auth calls return a playable state.
+
+How to contribute (build checks, PR flow, legal rules): `CONTRIBUTING.md`.
