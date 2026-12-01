@@ -120,6 +120,7 @@ namespace PortRuntime
             if (panel == null)
             {
                 // MouseTouchPanel.Start has not registered yet (or scene is unloading).
+                if (PortOverlay.TouchReady) PortOverlay.TakeTouch(); // drop touches made with no panel on screen
                 TouchTracker.Reset();
                 SelectHold.Reset();
                 _touch = extTouch & PortInputState.TouchMask;
@@ -130,6 +131,8 @@ namespace PortRuntime
 
             if (cfg.StopgapLayout)
                 EnsureLayout();
+            bool touchEvents = PortOverlay.TouchEvents(cfg.TouchEvents);
+            EnsureSensors(panel, PortOverlay.TouchRadius(cfg.TouchRadius)); // always, so the menu can switch event touch on live
 
             var cam = Camera.main;
             bool allowSelectZone = cfg.SelectHoldFrames > 0 && cam != null;
@@ -165,6 +168,14 @@ namespace PortRuntime
             ulong touchMask;
             bool rawSelect;
             TouchTracker.EndFrame(out touchMask, out rawSelect);
+            // Event-driven sensors: every Android sample between frames, with a finger radius (libdxroid).
+            // Unity's per-frame points above still drive the Select zone.
+            if (PortOverlay.TouchReady)
+            {
+                ulong ev = PortOverlay.TakeTouch(); // drained even when off, so switching on starts clean
+                if (touchEvents)
+                    touchMask = ev & PortInputState.TouchMask;
+            }
 
             bool pulsedSelect = SelectHold.Step(rawSelect, cfg.SelectHoldFrames);
 
@@ -196,6 +207,63 @@ namespace PortRuntime
         }
 
         private static uint _lastRaw;
+        private static MouseTouchPanel _sensorPanel;
+        private static int _sensorWidth, _sensorHeight, _sensorBake = -1;
+        private static float _sensorRadius = -1;
+        private static int _layoutBake; // bumped whenever EnsureLayout re-bakes the polygons
+
+        // Sends the panel's sensor polygons (already baked to screen pixels by MeshButton.Awake) to libdxroid
+        // when the panel, the screen size or the bake changes.
+        private static void EnsureSensors(MouseTouchPanel panel, float radiusFrac)
+        {
+            int w = Screen.width, h = Screen.height;
+            if (ReferenceEquals(panel, _sensorPanel) && w == _sensorWidth && h == _sensorHeight && _layoutBake == _sensorBake
+                && radiusFrac == _sensorRadius)
+                return;
+            if (_buttonListField == null)
+                _buttonListField = typeof(MouseTouchPanel).GetField("buttonList", Any);
+            if (_vertexField == null)
+                _vertexField = typeof(MeshButton).GetField("vertexArray", Any);
+            var buttons = _buttonListField != null ? _buttonListField.GetValue(panel) as List<MeshButton> : null;
+            if (buttons == null || _vertexField == null)
+                return;
+
+            var xy = new List<float>();
+            var counts = new List<int>();
+            var bits = new List<int>();
+            float minX = float.MaxValue, maxX = float.MinValue;
+            foreach (var b in buttons)
+            {
+                if (b == null) continue;
+                var area = b.GetTouchPanelArea;
+                var verts = _vertexField.GetValue(b) as Vector2[];
+                if (area >= InputManager.TouchPanelArea.Blank || verts == null || verts.Length < 3) continue;
+                foreach (var v in verts)
+                {
+                    xy.Add(v.x); xy.Add(v.y);
+                    if (v.x < minX) minX = v.x;
+                    if (v.x > maxX) maxX = v.x;
+                }
+                counts.Add(verts.Length);
+                bits.Add((int)area);
+            }
+            if (counts.Count == 0)
+                return; // not baked yet; try again next frame
+
+            // Radius is a fraction of the panel's width so it follows the letterbox and resolution.
+            float radius = radiusFrac * (maxX - minX);
+            PortOverlay.SetSensors(xy.ToArray(), counts.ToArray(), bits.ToArray(), counts.Count, radius, w, h);
+            _sensorPanel = panel;
+            _sensorWidth = w;
+            _sensorHeight = h;
+            _sensorBake = _layoutBake;
+            _sensorRadius = radiusFrac;
+            if (PortConfig.Current.InputTrace)
+                UnityEngine.Debug.Log("[PortInput] event touch: " + counts.Count + " sensors, radius " + radius.ToString("0.0")
+                    + "px, screen " + w + "x" + h + ", ready=" + PortOverlay.TouchReady);
+        }
+
+        private static FieldInfo _vertexField;
 
         private static void EnsureKeyMap()
         {
@@ -247,6 +315,7 @@ namespace PortRuntime
                     foreach (var b in buttons)
                         if (b != null) _meshAwakeMethod.Invoke(b, null);
                 }
+                _layoutBake++;
             }
 
             if (PortConfig.Current.InputTrace)
@@ -290,6 +359,9 @@ namespace PortRuntime
             _lastTouch = 0;
             _lastSelect = false;
             _traced = 0;
+            _sensorPanel = null;
+            _sensorBake = -1;
+            _sensorRadius = -1;
         }
     }
 }

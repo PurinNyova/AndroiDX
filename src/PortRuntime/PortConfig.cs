@@ -14,6 +14,7 @@ namespace PortRuntime
         public const string FileName = "port.ini";
         public const int DefaultSelectHoldFrames = 4;
         public const float DefaultSelectViewportY = 0.77f;
+        public const float DefaultTouchRadius = 0.02f;
 
         private static volatile PortConfig _current;
 
@@ -25,9 +26,15 @@ namespace PortRuntime
         public bool LoadMods { get; private set; }
         public bool HarmonyProbe { get; private set; }
         public bool ModLogToUnity { get; private set; }
+        /// <summary>Hit-test every Android touch sample in libdxroid instead of Unity's one point per frame.</summary>
+        public bool TouchEvents { get; private set; }
+        /// <summary>Finger radius as a fraction of the touch panel's width (0 = a point).</summary>
+        public float TouchRadius { get; private set; }
 
         public PortConfig()
         {
+            TouchEvents = true;
+            TouchRadius = DefaultTouchRadius;
             InputTrace = false;
             MirrorRingButtons = true;
             SelectHoldFrames = DefaultSelectHoldFrames;
@@ -124,6 +131,8 @@ namespace PortRuntime
             ApplyEnvKey(getEnv, "MAIMAI_PORT_LOAD_MODS", "LoadMods");
             ApplyEnvKey(getEnv, "MAIMAI_PORT_HARMONY_PROBE", "HarmonyProbe");
             ApplyEnvKey(getEnv, "MAIMAI_PORT_MOD_LOG", "ModLogToUnity");
+            ApplyEnvKey(getEnv, "MAIMAI_PORT_TOUCH_EVENTS", "TouchEvents");
+            ApplyEnvKey(getEnv, "MAIMAI_PORT_TOUCH_RADIUS", "TouchRadius");
         }
 
         private void ApplyEnvKey(Func<string, string> getEnv, string envName, string settingKey)
@@ -182,6 +191,18 @@ namespace PortRuntime
                 bool parsed;
                 if (TryParseBool(value, out parsed))
                     ModLogToUnity = parsed;
+            }
+            else if (string.Equals(key, "TouchEvents", StringComparison.OrdinalIgnoreCase))
+            {
+                bool parsed;
+                if (TryParseBool(value, out parsed))
+                    TouchEvents = parsed;
+            }
+            else if (string.Equals(key, "TouchRadius", StringComparison.OrdinalIgnoreCase))
+            {
+                float parsed;
+                if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) && !float.IsNaN(parsed) && !float.IsInfinity(parsed))
+                    TouchRadius = Clamp(parsed, 0.0f, 0.1f);
             }
         }
 

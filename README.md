@@ -176,11 +176,13 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 
 - **Cabinet buttons:** TEST, SERVICE and SELECT, held while your finger is down. TEST opens the operator test menu.
 - **Overlays:** a performance graph (frame times with 60/30 fps lines, FPS, RAM and CPU of the app), a live map of the 34 touch sensors the game sees, and a log viewer (this app's logcat, with an errors-only filter).
-- **App:** keep the screen on (default on), save the full log to `<data folder>/logs/`, and quit (long press).
+- **Touch:** switch between event touch (every touch sample, with a finger size) and the old once-per-frame reading, and a finger size slider, both live. They start from `TouchEvents` / `TouchRadius` in `port.ini` each launch. With the touch map on, each finger is drawn as a circle the size the game uses.
+- **Performance graph extras:** device temperature (and Android's throttling level, when it reports one) and touch samples per game frame.
+- **App:** restart the game (long press), keep the screen on (default on), save the full log to `<data folder>/logs/`, and quit (long press).
 
 ### Optional: tweaks and mods
 
-- **`port.ini`** in the game root tunes the port: `InputTrace=1` (input logging), `MirrorRingButtons` (default `1`), `SelectViewportY` (default `0.77`), `StopgapLayout` (default `1`), `LoadMods` (default `1`).
+- **`port.ini`** in the game root tunes the port: `InputTrace=1` (input logging), `MirrorRingButtons` (default `1`), `SelectViewportY` (default `0.77`), `StopgapLayout` (default `1`), `LoadMods` (default `1`), `TouchEvents` (default `1`: every Android touch sample is checked, not just one per frame; `0` goes back to the old per-frame reading), `TouchRadius` (default `0.02`: finger size as a fraction of the touch panel's width; `0` = a single point).
 - **Mods (MelonLoader + AquaMai)**: if your PC install has them, `pwsh -File tools\deploy_mod_stack.ps1 -PackageDir $pkg -Serial <serial>` stages, patches and pushes them with the Android-safe `tools\AquaMai.device.toml`. `-Mode Clean` removes them again.
 
 ## Layout

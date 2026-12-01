@@ -334,6 +334,15 @@ namespace PortRuntime.Tests
             Check(def.LoadMods, "default LoadMods=true");
             Check(def.HarmonyProbe, "default HarmonyProbe=true");
             Check(def.ModLogToUnity, "default ModLogToUnity=true");
+            Check(def.TouchEvents, "default TouchEvents=true");
+            Check(Math.Abs(def.TouchRadius - 0.02f) < 0.0001f, "default TouchRadius=0.02");
+            var touchIni = PortConfig.Parse(new StringReader("TouchEvents = off\nTouchRadius = 0.035\n"));
+            Check(!touchIni.TouchEvents, "parsed TouchEvents");
+            Check(Math.Abs(touchIni.TouchRadius - 0.035f) < 0.0001f, "parsed TouchRadius");
+            Check(PortConfig.Parse(new StringReader("TouchRadius = 5\n")).TouchRadius == 0.1f, "TouchRadius upper clamp");
+            Check(PortConfig.Parse(new StringReader("TouchRadius = -1\n")).TouchRadius == 0.0f, "TouchRadius lower clamp");
+            var touchEnv = PortConfig.Load(null, k => k == "MAIMAI_PORT_TOUCH_EVENTS" ? "0" : k == "MAIMAI_PORT_TOUCH_RADIUS" ? "0" : null);
+            Check(!touchEnv.TouchEvents && touchEnv.TouchRadius == 0.0f, "env overrides TouchEvents/TouchRadius");
 
             // Parse INI syntax: sections, comments, whitespace, case-insensitivity.
             const string ini =
