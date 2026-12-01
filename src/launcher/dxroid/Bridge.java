@@ -20,6 +20,9 @@ final class Bridge {
     static native long touch();
     /** One pointer's samples (x, y pairs in view pixels, oldest first); action 0 down/move, 1 up, 2 cancel. */
     static native void touchEvent(int id, int action, float[] xy, int n);
+    /** -1 before the game starts reading touch, else 1 = event touch, 0 = old per-frame reading. */
+    static native int touchMode();
+    static native void setTouchMode(boolean events);
 
     private Bridge() {}
 }

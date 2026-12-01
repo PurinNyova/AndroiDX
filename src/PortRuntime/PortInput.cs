@@ -131,8 +131,8 @@ namespace PortRuntime
 
             if (cfg.StopgapLayout)
                 EnsureLayout();
-            if (cfg.TouchEvents)
-                EnsureSensors(panel, cfg.TouchRadius);
+            bool touchEvents = PortOverlay.TouchEvents(cfg.TouchEvents);
+            EnsureSensors(panel, cfg.TouchRadius); // always, so the menu can switch event touch on live
 
             var cam = Camera.main;
             bool allowSelectZone = cfg.SelectHoldFrames > 0 && cam != null;
@@ -170,8 +170,12 @@ namespace PortRuntime
             TouchTracker.EndFrame(out touchMask, out rawSelect);
             // Event-driven sensors: every Android sample between frames, with a finger radius (libdxroid).
             // Unity's per-frame points above still drive the Select zone.
-            if (cfg.TouchEvents && PortOverlay.TouchReady)
-                touchMask = PortOverlay.TakeTouch() & PortInputState.TouchMask;
+            if (PortOverlay.TouchReady)
+            {
+                ulong ev = PortOverlay.TakeTouch(); // drained even when off, so switching on starts clean
+                if (touchEvents)
+                    touchMask = ev & PortInputState.TouchMask;
+            }
 
             bool pulsedSelect = SelectHold.Step(rawSelect, cfg.SelectHoldFrames);
 

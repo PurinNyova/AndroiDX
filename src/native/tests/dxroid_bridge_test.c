@@ -62,6 +62,10 @@ int main(void) {
     CHECK(dxroid_take_touch() == 0);
     dxroid_touch_event(99, 0, p1, 1);                           // bad pointer id ignored
     CHECK(dxroid_take_touch() == 0);
+    CHECK(dxroid_touch_mode(1) == 1);                          // seeded from port.ini once
+    CHECK(dxroid_touch_mode(0) == 1);                          // later ini value ignored
+    dxroid_set_touch_mode(0);                                  // menu flips it
+    CHECK(dxroid_touch_mode(1) == 0);
     printf("dxroid_bridge: %d checks passed\n", checks);
     return 0;
 }

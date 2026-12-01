@@ -15,6 +15,15 @@ namespace PortRuntime
         [DllImport("dxroid")] private static extern void dxroid_touch(ulong mask);
         [DllImport("dxroid")] private static extern int dxroid_set_sensors(float[] xy, int[] counts, int[] bits, int n, float radius, float w, float h);
         [DllImport("dxroid")] private static extern ulong dxroid_take_touch();
+        [DllImport("dxroid")] private static extern int dxroid_touch_mode(int ini);
+
+        /// <summary>Event touch on? Starts from port.ini's TouchEvents; the overlay menu can flip it live.</summary>
+        public static bool TouchEvents(bool ini)
+        {
+            if (_off) return ini;
+            try { return dxroid_touch_mode(ini ? 1 : 0) != 0; }
+            catch (Exception) { _off = true; TouchReady = false; return ini; }
+        }
 
         private static bool _off;
 

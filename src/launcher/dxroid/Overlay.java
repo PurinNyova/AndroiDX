@@ -130,6 +130,13 @@ final class Overlay extends FrameLayout {
         col.addView(toggle("Touch sensors", "touch"));
         col.addView(toggle("Log viewer", "logs"));
 
+        col.addView(section("Touch"));
+        touchMode = new Switch(act);
+        touchMode.setText("Event touch (every sample + finger size); off = old per-frame reading");
+        touchMode.setTextColor(Color.WHITE);
+        touchMode.setOnCheckedChangeListener((b, on) -> { if (!syncing) Bridge.setTouchMode(on); });
+        col.addView(touchMode);
+
         col.addView(section("App"));
         Switch screen = new Switch(act);
         screen.setText("Keep screen on");
@@ -151,7 +158,18 @@ final class Overlay extends FrameLayout {
         return sv;
     }
 
+    private Switch touchMode;
+    private boolean syncing;
+
     private void showMenu(boolean on) {
+        if (on) {
+            // Mode is -1 until the game starts reading touch (port.ini's TouchEvents seeds it); locked until then.
+            int m = Bridge.OK ? Bridge.touchMode() : -1;
+            syncing = true;
+            touchMode.setChecked(m != 0);
+            syncing = false;
+            touchMode.setEnabled(m >= 0);
+        }
         menu.setVisibility(on ? VISIBLE : GONE);
         fab.wake();
     }

@@ -104,6 +104,18 @@ EXPORT void dxroid_touch_event(int id, int action, const float *xy, int n) {
     atomic_store(&g_ptr[id], action == 1 ? 0 : last);
 }
 
+// Touch mode: -1 until the game reports port.ini's TouchEvents, then 0 per-frame / 1 events; the menu flips it.
+static _Atomic int g_mode = -1;
+
+// Game thread, each frame: seeds the mode from port.ini once, returns the current one.
+EXPORT int dxroid_touch_mode(int ini) {
+    int unset = -1;
+    atomic_compare_exchange_strong(&g_mode, &unset, ini ? 1 : 0);
+    return atomic_load(&g_mode);
+}
+
+EXPORT void dxroid_set_touch_mode(int events) { atomic_store(&g_mode, events ? 1 : 0); }
+
 // Sensors under a finger now, plus every sensor any sample crossed since the last call. Game thread, once per frame.
 EXPORT uint64_t dxroid_take_touch(void) {
     uint64_t m = atomic_exchange(&g_latch, 0);
@@ -153,6 +165,16 @@ JNIEXPORT jint JNICALL Java_dxroid_Bridge_frames(JNIEnv *env, jclass cls, jfloat
 JNIEXPORT jlong JNICALL Java_dxroid_Bridge_touch(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
     return (jlong)dxroid_touch_mask();
+}
+
+JNIEXPORT jint JNICALL Java_dxroid_Bridge_touchMode(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    return atomic_load(&g_mode);
+}
+
+JNIEXPORT void JNICALL Java_dxroid_Bridge_setTouchMode(JNIEnv *env, jclass cls, jboolean events) {
+    (void)env; (void)cls;
+    dxroid_set_touch_mode(events);
 }
 
 JNIEXPORT void JNICALL Java_dxroid_Bridge_touchEvent(JNIEnv *env, jclass cls, jint id, jint action, jfloatArray xy, jint n) {
