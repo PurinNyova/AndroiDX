@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dxroid;
+
+/** JNI side of libdxroid.so (src/native/shims/dxroid_bridge.c); PortRuntime.PortOverlay is the managed side. */
+final class Bridge {
+    // PortInputState bits.
+    static final int SELECT = 1 << 8, TEST = 1 << 9, SERVICE = 1 << 10;
+
+    static final boolean OK;
+    static {
+        boolean ok;
+        try { System.loadLibrary("dxroid"); ok = true; } catch (Throwable t) { ok = false; }
+        OK = ok;
+    }
+
+    static native void press(int bits, boolean down);
+    /** Newest frame times (ms), oldest first, into out; returns how many frames the game has reported in total. */
+    static native int frames(float[] out);
+    /** Touch sensors the game saw last frame: bit 0 = A1 .. bit 33 = E8. */
+    static native long touch();
+
+    private Bridge() {}
+}

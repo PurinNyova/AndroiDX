@@ -74,7 +74,8 @@ Copy-Item "$root\work\out\$Abi\*.so" "$stage\lib\$Abi"
 
 # 4. Java: Unity classes.jar (already contains UnityPlayerActivity) + our data-folder launcher -> classes.dex
 $jcls = "$root\work\apk\launcher-classes"; Remove-Item -Recurse -Force $jcls -ErrorAction SilentlyContinue
-javac --release 8 -nowarn -cp "$jar;$var\Classes\classes.jar" -d $jcls (Get-ChildItem "$root\src\launcher" -Recurse -Filter *.java).FullName
+# -parameters: without names, JDK 24 javac writes nameless MethodParameters for inner-class ctors and d8 8.2.2 crashes (NPE)
+javac --release 8 -nowarn -parameters -cp "$jar;$var\Classes\classes.jar" -d $jcls (Get-ChildItem "$root\src\launcher" -Recurse -Filter *.java).FullName
 if ($LASTEXITCODE) { throw 'javac failed' }
 & "$bt\d8.bat" --release --min-api 26 --lib $jar --output $stage "$var\Classes\classes.jar" (Get-ChildItem $jcls -Recurse -Filter *.class).FullName
 if ($LASTEXITCODE) { throw 'd8 failed' }
@@ -101,7 +102,7 @@ $manifest = "$root\work\apk\AndroidManifest.xml"
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
-    <activity android:name="com.unity3d.player.UnityPlayerActivity" android:screenOrientation="portrait"
+    <activity android:name="dxroid.GameActivity" android:screenOrientation="portrait"
         android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
         android:launchMode="singleTask" android:exported="true">
       <meta-data android:name="unityplayer.UnityActivity" android:value="true" />

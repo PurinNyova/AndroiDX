@@ -140,7 +140,7 @@ public class LauncherActivity extends Activity {
             status.setText("Cannot save choice: " + e);
             return;
         }
-        startActivity(new Intent(this, com.unity3d.player.UnityPlayerActivity.class));
+        startActivity(new Intent(this, GameActivity.class));
         finish();
     }
 }
