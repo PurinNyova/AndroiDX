@@ -1,0 +1,526 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dxroid;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Overlay on top of the Unity view: a draggable floating button (like iOS AssistiveTouch) that opens a menu with
+ * cabinet buttons (Test/Service/Select), a performance graph, a touch-sensor map, a log viewer and app actions.
+ * Empty areas are not clickable, so touches there fall through to the game.
+ */
+final class Overlay extends FrameLayout {
+    private static final int TICK_MS = 100;
+
+    private final GameActivity act;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final float dp;
+    private final Fab fab;
+    private final ScrollView menu;
+    private final PerfHud perf;
+    private final TouchMap touchMap;
+    private final LinearLayout logPanel;
+    private final TextView logText;
+    private final ScrollView logScroll;
+    private boolean logErrorsOnly, logBusy, ticking, stopped;
+    private long lastLogMs;
+
+    Overlay(GameActivity act) {
+        super(act);
+        this.act = act;
+        dp = getResources().getDisplayMetrics().density;
+
+        perf = new PerfHud(act);
+        addView(perf, new LayoutParams(px(260), px(118), Gravity.TOP | Gravity.LEFT));
+        touchMap = new TouchMap(act);
+        addView(touchMap, new LayoutParams(px(232), px(118), Gravity.TOP | Gravity.RIGHT));
+
+        logText = new TextView(act);
+        logText.setTypeface(Typeface.MONOSPACE);
+        logText.setTextSize(9);
+        logText.setTextColor(Color.rgb(220, 220, 220));
+        logText.setTextIsSelectable(false);
+        logScroll = new ScrollView(act);
+        logScroll.addView(logText);
+        logPanel = new LinearLayout(act);
+        logPanel.setOrientation(LinearLayout.VERTICAL);
+        logPanel.setBackgroundColor(Color.argb(215, 0, 0, 0));
+        logPanel.setClickable(true);
+        LinearLayout logBar = row();
+        logBar.addView(smallButton("Refresh", v -> refreshLog(true)));
+        logBar.addView(smallButton("Errors only", v -> { logErrorsOnly = !logErrorsOnly; ((Button) v).setText(logErrorsOnly ? "All lines" : "Errors only"); refreshLog(true); }));
+        logBar.addView(smallButton("Save", v -> saveLog()));
+        logBar.addView(smallButton("Close", v -> setShown("logs", false)));
+        logPanel.addView(logBar);
+        logPanel.addView(logScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        addView(logPanel, new LayoutParams(-1, -2, Gravity.BOTTOM));
+        logPanel.getLayoutParams().height = (int) (act.getResources().getDisplayMetrics().heightPixels * 0.38f);
+
+        menu = buildMenu();
+        menu.setVisibility(GONE);
+        addView(menu, new LayoutParams(px(340), -2, Gravity.CENTER));
+
+        fab = new Fab(act);
+        addView(fab, new LayoutParams(px(56), px(56)));
+
+        applyShown();
+    }
+
+    SharedPreferences prefs() { return act.getSharedPreferences("dxroid", Context.MODE_PRIVATE); }
+
+    void stop() { stopped = true; ui.removeCallbacksAndMessages(null); }
+
+    private int px(float v) { return Math.round(v * dp); }
+
+    // ---- menu ----
+
+    private ScrollView buildMenu() {
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(px(16), px(12), px(16), px(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(235, 24, 24, 32));
+        bg.setCornerRadius(px(18));
+        col.setBackground(bg);
+
+        col.addView(label("DXRoid", 20, Color.WHITE));
+        col.addView(label(backend() + "  |  " + dataRoot(), 11, Color.LTGRAY));
+
+        col.addView(section("Cabinet buttons (hold = held on the cabinet)"));
+        LinearLayout cab = row();
+        cab.addView(holdButton("TEST", Bridge.TEST));
+        cab.addView(holdButton("SERVICE", Bridge.SERVICE));
+        cab.addView(holdButton("SELECT", Bridge.SELECT));
+        col.addView(cab);
+        if (!Bridge.OK) col.addView(label("libdxroid.so missing: buttons and graphs are disabled", 11, Color.rgb(255, 120, 120)));
+
+        col.addView(section("Overlays"));
+        col.addView(toggle("Performance graph", "perf"));
+        col.addView(toggle("Touch sensors", "touch"));
+        col.addView(toggle("Log viewer", "logs"));
+
+        col.addView(section("App"));
+        Switch screen = new Switch(act);
+        screen.setText("Keep screen on");
+        screen.setTextColor(Color.WHITE);
+        screen.setChecked(prefs().getBoolean("keepScreenOn", true));
+        screen.setOnCheckedChangeListener((b, on) -> { prefs().edit().putBoolean("keepScreenOn", on).apply(); act.keepScreenOn(on); });
+        col.addView(screen);
+        LinearLayout app = row();
+        app.addView(smallButton("Save log", v -> saveLog()));
+        Button quit = smallButton("Quit (hold)", v -> toast("Hold to quit"));
+        quit.setOnLongClickListener(v -> { act.finishAffinity(); Process.killProcess(Process.myPid()); return true; });
+        app.addView(quit);
+        app.addView(smallButton("Close", v -> showMenu(false)));
+        col.addView(app);
+
+        ScrollView sv = new ScrollView(act);
+        sv.addView(col);
+        sv.setClickable(true); // taps on the menu never reach the game
+        return sv;
+    }
+
+    private void showMenu(boolean on) {
+        menu.setVisibility(on ? VISIBLE : GONE);
+        fab.wake();
+    }
+
+    private Button holdButton(String text, int bits) {
+        Button b = smallButton(text, null);
+        b.setEnabled(Bridge.OK);
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) { Bridge.press(bits, true); v.setPressed(true); }
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { Bridge.press(bits, false); v.setPressed(false); }
+            return true;
+        });
+        return b;
+    }
+
+    private Switch toggle(String text, String key) {
+        Switch s = new Switch(act);
+        s.setText(text);
+        s.setTextColor(Color.WHITE);
+        s.setEnabled(Bridge.OK || key.equals("logs"));
+        s.setChecked(prefs().getBoolean(key, false));
+        s.setOnCheckedChangeListener((b, on) -> setShown(key, on));
+        s.setTag(key);
+        return s;
+    }
+
+    private void setShown(String key, boolean on) {
+        prefs().edit().putBoolean(key, on).apply();
+        View sw = menu.findViewWithTag(key);
+        if (sw instanceof Switch && ((Switch) sw).isChecked() != on) ((Switch) sw).setChecked(on);
+        applyShown();
+    }
+
+    private void applyShown() {
+        boolean p = Bridge.OK && prefs().getBoolean("perf", false);
+        boolean t = Bridge.OK && prefs().getBoolean("touch", false);
+        boolean l = prefs().getBoolean("logs", false);
+        perf.setVisibility(p ? VISIBLE : GONE);
+        touchMap.setVisibility(t ? VISIBLE : GONE);
+        logPanel.setVisibility(l ? VISIBLE : GONE);
+        if (l) refreshLog(true);
+        if ((p || t || l) && !ticking) { ticking = true; ui.postDelayed(this::tick, TICK_MS); }
+    }
+
+    private void tick() {
+        boolean p = perf.getVisibility() == VISIBLE, t = touchMap.getVisibility() == VISIBLE, l = logPanel.getVisibility() == VISIBLE;
+        if (stopped || !(p || t || l)) { ticking = false; return; }
+        if (p) perf.update();
+        if (t) touchMap.update();
+        if (l) refreshLog(false);
+        ui.postDelayed(this::tick, TICK_MS);
+    }
+
+    // ---- logs ----
+
+    private List<String> logcatArgs(boolean tail) {
+        List<String> a = new ArrayList<>();
+        a.add("logcat"); a.add("-d"); a.add("-v"); a.add("time");
+        if (tail) { a.add("-t"); a.add("400"); }
+        a.add("--pid=" + Process.myPid());
+        if (logErrorsOnly) a.add("*:W");
+        return a;
+    }
+
+    private void refreshLog(boolean now) {
+        long t = System.currentTimeMillis();
+        if (logBusy || (!now && t - lastLogMs < 2000)) return;
+        logBusy = true;
+        lastLogMs = t;
+        List<String> args = logcatArgs(true);
+        new Thread(() -> {
+            String text;
+            try { text = run(args); } catch (Exception e) { text = "logcat failed: " + e; }
+            String shown = text;
+            ui.post(() -> {
+                logBusy = false;
+                boolean atBottom = !logScroll.canScrollVertically(1);
+                logText.setText(shown);
+                if (atBottom) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
+            });
+        }, "dxroid-logcat").start();
+    }
+
+    private void saveLog() {
+        List<String> args = logcatArgs(false);
+        new Thread(() -> {
+            String msg;
+            try {
+                File dir = new File(dataRoot(), "logs");
+                if (!dir.isDirectory() && !dir.mkdirs()) dir = act.getExternalFilesDir("logs");
+                File f = new File(dir, "dxroid-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt");
+                try (OutputStream o = new FileOutputStream(f)) { o.write(run(args).getBytes("UTF-8")); }
+                msg = "Log saved: " + f;
+            } catch (Exception e) {
+                msg = "Saving the log failed: " + e;
+            }
+            String m = msg;
+            ui.post(() -> toast(m));
+        }, "dxroid-savelog").start();
+    }
+
+    private static String run(List<String> args) throws Exception {
+        java.lang.Process p = new ProcessBuilder(args).redirectErrorStream(true).start();
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"))) {
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line).append('\n');
+        }
+        p.waitFor();
+        return sb.toString();
+    }
+
+    // ---- info ----
+
+    private String backend() {
+        return new File(act.getApplicationInfo().nativeLibraryDir, "libil2cpp.so").exists() ? "IL2CPP" : "Mono";
+    }
+
+    private String dataRoot() {
+        File f = new File(act.getFilesDir(), "data_root.txt");
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[(int) f.length()];
+            int n = in.read(b);
+            String s = new String(b, 0, Math.max(n, 0), "UTF-8").trim();
+            if (!s.isEmpty()) return s;
+        } catch (Exception ignored) {
+        }
+        File ext = act.getExternalFilesDir(null);
+        return ext == null ? "?" : ext + "/game";
+    }
+
+    // ---- small widgets ----
+
+    private void toast(String s) { Toast.makeText(act, s, Toast.LENGTH_LONG).show(); }
+
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(act);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        return r;
+    }
+
+    private TextView label(String s, int sp, int color) {
+        TextView t = new TextView(act);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private TextView section(String s) {
+        TextView t = label(s, 13, Color.rgb(140, 200, 255));
+        t.setPadding(0, px(12), 0, px(4));
+        return t;
+    }
+
+    private Button smallButton(String text, View.OnClickListener l) {
+        Button b = new Button(act);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(13);
+        if (l != null) b.setOnClickListener(l);
+        b.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        return b;
+    }
+
+    // ---- floating button ----
+
+    private final class Fab extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        private float downX, downY, startX, startY;
+        private boolean dragging;
+        private final Runnable dim = () -> animate().alpha(0.4f).setDuration(300);
+
+        Fab(Context c) {
+            super(c);
+            setClickable(true);
+            setContentDescription("DXRoid menu");
+        }
+
+        void wake() {
+            animate().cancel();
+            setAlpha(1f);
+            removeCallbacks(dim);
+            postDelayed(dim, 3000);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            Overlay.this.post(this::restore);
+            wake();
+        }
+
+        private void restore() {
+            float w = Overlay.this.getWidth() - getWidth(), h = Overlay.this.getHeight() - getHeight();
+            setX(prefs().getBoolean("fabLeft", false) ? 0 : w);
+            setY(Math.max(0, Math.min(h, prefs().getFloat("fabY", 0.45f) * h)));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float r = getWidth() / 2f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(170, 20, 20, 20));
+            c.drawCircle(r, r, r, p);
+            p.setColor(Color.argb(90, 255, 255, 255));
+            c.drawCircle(r, r, r * 0.62f, p);
+            p.setColor(Color.argb(200, 255, 255, 255));
+            c.drawCircle(r, r, r * 0.42f, p);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX(); downY = e.getRawY(); startX = getX(); startY = getY();
+                    dragging = false;
+                    wake();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                    if (!dragging && Math.hypot(dx, dy) > slop) dragging = true;
+                    if (dragging) {
+                        setX(clamp(startX + dx, 0, Overlay.this.getWidth() - getWidth()));
+                        setY(clamp(startY + dy, 0, Overlay.this.getHeight() - getHeight()));
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (dragging) {
+                        // Snap to the nearer side edge, like AssistiveTouch, and remember the spot.
+                        float maxX = Overlay.this.getWidth() - getWidth(), maxY = Math.max(1, Overlay.this.getHeight() - getHeight());
+                        boolean left = getX() + getWidth() / 2f < Overlay.this.getWidth() / 2f;
+                        animate().x(left ? 0 : maxX).setDuration(150);
+                        prefs().edit().putBoolean("fabLeft", left).putFloat("fabY", getY() / maxY).apply();
+                    } else {
+                        performClick();
+                        showMenu(menu.getVisibility() != VISIBLE);
+                    }
+                    wake();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    wake();
+                    return true;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean performClick() { return super.performClick(); }
+
+        private float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
+    }
+
+    // ---- performance graph ----
+
+    private final class PerfHud extends View {
+        private static final int N = 120;
+        private final float[] frames = new float[240];
+        private final Paint bar = new Paint(), line = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int count, lastTotal;
+        private long lastTotalChange, lastProcMs, lastCpuTicks;
+        private String header = "waiting for game frames...", mem = "", cpu = "";
+
+        PerfHud(Context c) {
+            super(c);
+            setBackgroundColor(Color.argb(160, 0, 0, 0));
+            text.setColor(Color.WHITE);
+            text.setTextSize(px(11));
+            text.setTypeface(Typeface.MONOSPACE);
+            line.setStrokeWidth(Math.max(1, px(1)));
+        }
+
+        void update() {
+            int total = Bridge.frames(frames);
+            count = Math.min(total, frames.length);
+            long now = System.currentTimeMillis();
+            if (total != lastTotal) { lastTotal = total; lastTotalChange = now; }
+            if (count > 0) {
+                int k = Math.min(60, count);
+                float sum = 0, max = 0;
+                for (int i = count - k; i < count; i++) { sum += frames[i]; max = Math.max(max, frames[i]); }
+                float avg = sum / k;
+                boolean stalled = now - lastTotalChange > 1000;
+                header = stalled ? "game paused / loading" : String.format(Locale.US, "%5.1f fps  avg %4.1f  max %5.1f ms", avg > 0 ? 1000f / avg : 0, avg, max);
+            }
+            if (now - lastProcMs >= 1000) readProc(now);
+            invalidate();
+        }
+
+        // Process RSS and CPU (100% = one core) from /proc/self; refreshed once a second.
+        private void readProc(long now) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream("/proc/self/status")))) {
+                String l;
+                while ((l = r.readLine()) != null)
+                    if (l.startsWith("VmRSS:")) { mem = "RAM " + Long.parseLong(l.replaceAll("[^0-9]", "")) / 1024 + " MB"; break; }
+            } catch (Exception ignored) {
+            }
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream("/proc/self/stat")))) {
+                String s = r.readLine();
+                String[] f = s.substring(s.lastIndexOf(')') + 2).split(" ");
+                long ticks = Long.parseLong(f[11]) + Long.parseLong(f[12]); // utime + stime (fields 14, 15)
+                // ticks are 1/100 s (CLK_TCK); 100% = one core busy
+                if (lastProcMs > 0) cpu = String.format(Locale.US, "CPU %.0f%%", (ticks - lastCpuTicks) * 1000f / (now - lastProcMs));
+                lastCpuTicks = ticks;
+            } catch (Exception ignored) {
+            }
+            lastProcMs = now;
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float pad = px(6), top = px(36), w = getWidth() - 2 * pad, h = getHeight() - top - pad;
+            c.drawText(header, pad, px(14), text);
+            c.drawText(mem + "   " + cpu, pad, px(29), text);
+            // 50 ms = full height; guide lines at 60 fps and 30 fps.
+            line.setColor(Color.argb(120, 120, 255, 120));
+            float y60 = top + h - h * 16.7f / 50f, y30 = top + h - h * 33.3f / 50f;
+            c.drawLine(pad, y60, pad + w, y60, line);
+            line.setColor(Color.argb(120, 255, 200, 80));
+            c.drawLine(pad, y30, pad + w, y30, line);
+            int n = Math.min(N, count);
+            float bw = w / N;
+            for (int i = 0; i < n; i++) {
+                float ms = frames[count - n + i];
+                bar.setColor(ms <= 17.5f ? Color.rgb(90, 220, 110) : ms <= 34f ? Color.rgb(250, 200, 70) : Color.rgb(250, 80, 80));
+                float bh = Math.min(h, h * ms / 50f);
+                float x = pad + (N - n + i) * bw;
+                c.drawRect(x, top + h - bh, x + Math.max(1, bw - 1), top + h, bar);
+            }
+        }
+    }
+
+    // ---- touch sensor map ----
+
+    private final class TouchMap extends View {
+        private final Paint on = new Paint(), off = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long mask, shown = -1;
+
+        TouchMap(Context c) {
+            super(c);
+            setBackgroundColor(Color.argb(160, 0, 0, 0));
+            on.setColor(Color.rgb(255, 170, 40));
+            off.setColor(Color.argb(90, 255, 255, 255));
+            text.setColor(Color.WHITE);
+            text.setTextSize(px(9));
+            text.setTextAlign(Paint.Align.CENTER);
+        }
+
+        void update() {
+            mask = Bridge.touch();
+            if (mask != shown) { shown = mask; invalidate(); }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            // Rows A, B, C, D, E as the game numbers them: A1 = bit 0 .. E8 = bit 33 (C has two sensors).
+            String[] rows = {"A", "B", "C", "D", "E"};
+            int[] counts = {8, 8, 2, 8, 8};
+            float pad = px(6), cell = (getWidth() - 2 * pad) / 8f, rh = (getHeight() - 2 * pad) / 5f;
+            int bit = 0;
+            for (int r = 0; r < 5; r++) {
+                for (int i = 0; i < counts[r]; i++, bit++) {
+                    float x = pad + i * cell, y = pad + r * rh;
+                    c.drawRect(x + 1, y + 1, x + cell - 1, y + rh - 1, ((mask >> bit) & 1) != 0 ? on : off);
+                    c.drawText(rows[r] + (i + 1), x + cell / 2, y + rh / 2 + px(3), text);
+                }
+            }
+        }
+    }
+}

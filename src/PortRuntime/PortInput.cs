@@ -27,8 +27,11 @@ namespace PortRuntime
         private static ulong _touch;
         private static uint _buttons;
         private static bool _select;
+        private static uint _system; // PortInputState.TestBit | ServiceBit, from the overlay menu
         private static KeyCode[] _buttonKeys;
         private static KeyCode _selectKey;
+        private static KeyCode _testKey;
+        private static KeyCode _serviceKey;
         private static Camera _layoutCam;
         private static int _layoutWidth;
         private static int _layoutHeight;
@@ -59,6 +62,7 @@ namespace PortRuntime
         public static void Update()
         {
             Sample();
+            PortOverlay.Frame(Time.unscaledDeltaTime * 1000f, _touch);
             PortMods.Init(); // one-shot: boots the MelonLoader mod stack (AquaMai) if deployed
             var tp = InputManager.TpNow;
             if (tp != null && tp.Length > 0)
@@ -84,6 +88,8 @@ namespace PortRuntime
             Sample();
             if (_buttonKeys == null) return false;
             if (key == _selectKey) return _select;
+            if (key == _testKey) return (_system & PortInputState.TestBit) != 0;
+            if (key == _serviceKey) return (_system & PortInputState.ServiceBit) != 0;
             for (int i = 0; i < 8; i++)
                 if (_buttonKeys[i] == key) return ((_buttons >> i) & 1u) != 0;
             return false;
@@ -105,6 +111,9 @@ namespace PortRuntime
                 extTouch = External.TakeTouch(0, nowMs);
                 extButtons = External.Active && External.FramePlayer == 0 ? External.FrameButtons : 0u;
             }
+            extButtons |= PortOverlay.Buttons();
+            _system = extButtons & (PortInputState.TestBit | PortInputState.ServiceBit);
+            EnsureKeyMap(); // before the panel check: Test/Service must work on screens without a touch panel
 
             var panels = InputManager.MouseTouchPanel;
             var panel = panels != null && panels.Length > 0 ? panels[0] : null;
@@ -119,7 +128,6 @@ namespace PortRuntime
                 return;
             }
 
-            EnsureKeyMap();
             if (cfg.StopgapLayout)
                 EnsureLayout();
 
@@ -196,6 +204,8 @@ namespace PortRuntime
             for (int i = 0; i < 8; i++)
                 _buttonKeys[i] = (KeyCode)KeyCodeIDEnum.GetValue(JvsButtonIDEnum.GetSubstituteKey(JvsButtonID.Button1_1P + i));
             _selectKey = (KeyCode)KeyCodeIDEnum.GetValue(JvsButtonIDEnum.GetSubstituteKey(JvsButtonID.Select_1P));
+            _testKey = (KeyCode)KeyCodeIDEnum.GetValue(JvsButtonIDEnum.GetSubstituteKey(JvsButtonID.Test));
+            _serviceKey = (KeyCode)KeyCodeIDEnum.GetValue(JvsButtonIDEnum.GetSubstituteKey(JvsButtonID.Service));
         }
 
         private static void EnsureLayout()
@@ -269,8 +279,11 @@ namespace PortRuntime
             _touch = 0;
             _buttons = 0;
             _select = false;
+            _system = 0;
             _buttonKeys = null;
             _selectKey = default(KeyCode);
+            _testKey = default(KeyCode);
+            _serviceKey = default(KeyCode);
             _layoutCam = null;
             _layoutWidth = 0;
             _layoutHeight = 0;

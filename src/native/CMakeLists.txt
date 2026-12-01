@@ -26,6 +26,8 @@ endif()
 add_library(Cake SHARED shims/cake.c)
 add_library(user32 SHARED shims/user32.c)
 add_library(PreLoad SHARED shims/preload.c)
+# Overlay menu bridge: Java (JNI) <-> PortRuntime (P/Invoke "dxroid").
+add_library(dxroid SHARED shims/dxroid_bridge.c)
 add_library(QR_Image SHARED ${UPSTREAM}/QR_Image.c)
 add_library(cri_mana_vpx SHARED ${UPSTREAM}/cri_mana_vpx.c)
 add_library(cri_ware_unity SHARED ${UPSTREAM}/cri_ware_unity.c ${UPSTREAM}/cri_audio.c ${UPSTREAM}/cri_video.c ${UPSTREAM}/clHCA.c)
@@ -41,6 +43,6 @@ endif()
 # Fallback only: the plan replaces amdaemon_api with the managed AMDaemon.NET fake.
 add_library(amdaemon_api SHARED ${UPSTREAM}/amdaemon_api.c)
 
-foreach(t Cake user32 PreLoad QR_Image cri_mana_vpx cri_ware_unity amdaemon_api)
+foreach(t Cake user32 PreLoad dxroid QR_Image cri_mana_vpx cri_ware_unity amdaemon_api)
   target_link_libraries(${t} PRIVATE ${PLATFORM_LIBS})
 endforeach()

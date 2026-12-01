@@ -172,6 +172,12 @@ Open the app from the launcher, or:
 
 The first boot takes a couple of minutes on the emulator. Tap the rim zones for ring buttons 1–8, and the top part of the screen for Select.
 
+**Floating menu.** A round button floats on top of the game. Drag it anywhere (it snaps to the nearest side and fades after a few seconds); tap it to open the menu:
+
+- **Cabinet buttons:** TEST, SERVICE and SELECT, held while your finger is down. TEST opens the operator test menu.
+- **Overlays:** a performance graph (frame times with 60/30 fps lines, FPS, RAM and CPU of the app), a live map of the 34 touch sensors the game sees, and a log viewer (this app's logcat, with an errors-only filter).
+- **App:** keep the screen on (default on), save the full log to `<data folder>/logs/`, and quit (long press).
+
 ### Optional: tweaks and mods
 
 - **`port.ini`** in the game root tunes the port: `InputTrace=1` (input logging), `MirrorRingButtons` (default `1`), `SelectViewportY` (default `0.77`), `StopgapLayout` (default `1`), `LoadMods` (default `1`).
@@ -183,7 +189,8 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 |---|---|
 | `src/AMDaemonFake` | managed replacement for `AMDaemon.NET.dll` (generated stubs + hand-written partials) |
 | `src/PortRuntime` | path redirect, config and input hooks called by the IL patches |
-| `src/native` | cake / user32 / PreLoad shims and Oniimai's `input_state.h` (with tests) |
+| `src/native` | cake / user32 / PreLoad shims, the overlay bridge `libdxroid.so`, and Oniimai's `input_state.h` (with tests) |
+| `src/launcher` | data-folder picker and the game activity with the floating menu (`dxroid.*` Java) |
 | `tools/ILPatcher` | static Mono.Cecil patches (see its README) |
 | `tools/ApiSkeletonGen` | AMDaemon stub generator and API verifier |
 | `tools/*.py` | data, bundle and shader retargeting |
