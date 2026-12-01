@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Host self-check for the overlay bridge: tap latch and frame-time ring.
+// Host self-check for the overlay bridge: tap latch, frame-time ring, event-driven touch hit test.
 //   (VS dev prompt) cl /std:c11 /experimental:c11atomics src\native\tests\dxroid_bridge_test.c /Fe:work\dxroid_bridge_test.exe /Fo:work\
 //   or any host C11 compiler: cc -std=c11 src/native/tests/dxroid_bridge_test.c -o dxroid_bridge_test
 #include <stdio.h>
@@ -28,6 +28,40 @@ int main(void) {
     for (int i = 1; i <= 300; i++) dxroid_frame((float)i);
     CHECK(dxroid_frames(out, 4) == 300);
     CHECK(out[0] == 297 && out[3] == 300);    // newest four, oldest first
+    // Event touch: two 10x10 squares side by side on a 100x100 screen (Unity pixels, y up): bit 0 at x 0..10,
+    // bit 5 at x 10..20, both y 40..50. Samples are 0..1 of the view, y down.
+    const float sq[] = { 0,40, 10,40, 10,50, 0,50,   10,40, 20,40, 20,50, 10,50 };
+    const int cnt[] = { 4, 4 }, bit[] = { 0, 5 };
+    CHECK(dxroid_take_touch() == 0);
+    CHECK(!dxroid_set_sensors(sq, cnt, bit, 2, -1, 100, 100));  // bad radius rejected
+    CHECK(dxroid_set_sensors(sq, cnt, bit, 2, 0, 100, 100));
+    float p1[] = { 0.05f, 0.55f };                              // (5, 45) inside bit 0
+    dxroid_touch_event(0, 0, p1, 1);
+    CHECK(dxroid_take_touch() == 1);
+    CHECK(dxroid_take_touch() == 1);                            // still held
+    float near[] = { 0.09f, 0.55f };                            // (9, 45): 1px from the border
+    dxroid_touch_event(0, 0, near, 1);
+    CHECK(dxroid_take_touch() == 1);                            // radius 0: only bit 0
+    CHECK(dxroid_set_sensors(sq, cnt, bit, 2, 2, 100, 100));
+    dxroid_touch_event(0, 0, near, 1);
+    CHECK(dxroid_take_touch() == ((1ull << 0) | (1ull << 5)));  // radius 2: both sides of the border
+    float slide[] = { 0.05f, 0.55f, 0.15f, 0.55f, 0.50f, 0.55f }; // one batched event crossing both, ending off-panel
+    dxroid_touch_event(0, 0, slide, 3);
+    CHECK(dxroid_take_touch() == ((1ull << 0) | (1ull << 5)));  // the in-between samples still count once
+    CHECK(dxroid_take_touch() == 0);                            // finger now off the sensors
+    float p2[] = { 0.15f, 0.55f };
+    dxroid_touch_event(3, 0, p2, 1);                            // quick tap: down and up before the game reads
+    dxroid_touch_event(3, 1, p2, 1);
+    CHECK(dxroid_take_touch() == (1ull << 5));                  // lands once
+    CHECK(dxroid_take_touch() == 0);
+    dxroid_touch_event(1, 0, p1, 1);
+    dxroid_touch_event(2, 0, p2, 1);                            // two fingers
+    CHECK(dxroid_take_touch() == ((1ull << 0) | (1ull << 5)));
+    dxroid_touch_event(1, 2, NULL, 0);                          // cancel
+    dxroid_touch_event(2, 1, NULL, 0);                          // up with no samples
+    CHECK(dxroid_take_touch() == 0);
+    dxroid_touch_event(99, 0, p1, 1);                           // bad pointer id ignored
+    CHECK(dxroid_take_touch() == 0);
     printf("dxroid_bridge: %d checks passed\n", checks);
     return 0;
 }

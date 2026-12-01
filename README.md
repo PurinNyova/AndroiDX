@@ -180,7 +180,7 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 
 ### Optional: tweaks and mods
 
-- **`port.ini`** in the game root tunes the port: `InputTrace=1` (input logging), `MirrorRingButtons` (default `1`), `SelectViewportY` (default `0.77`), `StopgapLayout` (default `1`), `LoadMods` (default `1`).
+- **`port.ini`** in the game root tunes the port: `InputTrace=1` (input logging), `MirrorRingButtons` (default `1`), `SelectViewportY` (default `0.77`), `StopgapLayout` (default `1`), `LoadMods` (default `1`), `TouchEvents` (default `1`: every Android touch sample is checked, not just one per frame; `0` goes back to the old per-frame reading), `TouchRadius` (default `0.02`: finger size as a fraction of the touch panel's width; `0` = a single point).
 - **Mods (MelonLoader + AquaMai)**: if your PC install has them, `pwsh -File tools\deploy_mod_stack.ps1 -PackageDir $pkg -Serial <serial>` stages, patches and pushes them with the Android-safe `tools\AquaMai.device.toml`. `-Mode Clean` removes them again.
 
 ## Layout

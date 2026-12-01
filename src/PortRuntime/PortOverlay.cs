@@ -13,8 +13,29 @@ namespace PortRuntime
         [DllImport("dxroid")] private static extern uint dxroid_buttons();
         [DllImport("dxroid")] private static extern void dxroid_frame(float ms);
         [DllImport("dxroid")] private static extern void dxroid_touch(ulong mask);
+        [DllImport("dxroid")] private static extern int dxroid_set_sensors(float[] xy, int[] counts, int[] bits, int n, float radius, float w, float h);
+        [DllImport("dxroid")] private static extern ulong dxroid_take_touch();
 
         private static bool _off;
+
+        /// <summary>True once sensor polygons are in libdxroid, so TakeTouch has event-driven data.</summary>
+        public static bool TouchReady { get; private set; }
+
+        /// <summary>Hands the sensor polygons (Unity screen pixels) to the native hit test; n = 0 turns it off.</summary>
+        public static void SetSensors(float[] xy, int[] counts, int[] bits, int n, float radius, float w, float h)
+        {
+            if (_off) return;
+            try { TouchReady = dxroid_set_sensors(xy, counts, bits, n, radius, w, h) != 0 && n > 0; }
+            catch (Exception) { _off = true; TouchReady = false; }
+        }
+
+        /// <summary>Sensors under a finger now, plus every sensor any touch sample crossed since the last call.</summary>
+        public static ulong TakeTouch()
+        {
+            if (_off) return 0;
+            try { return dxroid_take_touch(); }
+            catch (Exception) { _off = true; TouchReady = false; return 0; }
+        }
 
         public static uint Buttons()
         {

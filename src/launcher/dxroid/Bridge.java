@@ -18,6 +18,8 @@ final class Bridge {
     static native int frames(float[] out);
     /** Touch sensors the game saw last frame: bit 0 = A1 .. bit 33 = E8. */
     static native long touch();
+    /** One pointer's samples (x, y pairs in view pixels, oldest first); action 0 down/move, 1 up, 2 cancel. */
+    static native void touchEvent(int id, int action, float[] xy, int n);
 
     private Bridge() {}
 }
