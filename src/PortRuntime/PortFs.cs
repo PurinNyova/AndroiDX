@@ -22,13 +22,18 @@ namespace PortRuntime
             var dir = ResolveDir(path);
             if (dir == null)
                 return Directory.GetFiles(path, pattern, option); // throws the same exception the game expects
-            return Directory.GetFiles(dir, "*", option).Where(f => Matches(Path.GetFileName(f), pattern)).ToArray();
+            var rx = Glob(pattern); // once per call: boot scans ~12k files per pattern
+            return Directory.GetFiles(dir, "*", option).Where(f => rx.IsMatch(Path.GetFileName(f))).ToArray();
         }
 
         internal static bool Matches(string name, string pattern)
         {
-            var rx = "^" + Regex.Escape(pattern).Replace(@"\*", ".*").Replace(@"\?", ".") + "$";
-            return Regex.IsMatch(name, rx, RegexOptions.IgnoreCase);
+            return Glob(pattern).IsMatch(name);
+        }
+
+        private static Regex Glob(string pattern)
+        {
+            return new Regex("^" + Regex.Escape(pattern).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", RegexOptions.IgnoreCase);
         }
 
         internal static string ResolveDir(string path)

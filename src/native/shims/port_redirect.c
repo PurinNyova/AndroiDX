@@ -22,6 +22,9 @@ void *port_dlopen(const char *file, int flags) {
 void *port_dlsym(void *h, const char *sym) {
     if (h == &fake_pulse) return pulse_fake_sym(sym);
     if (h == &fake_vpx) return vpx_fake_sym(sym);
+    // Upstream uses it only for desktop GL_TEXTURE_SWIZZLE_RGBA, which GLES rejects (GL_INVALID_ENUM every
+    // video frame); NULL makes cri_render_event_callback skip that block.
+    if (sym && strcmp(sym, "glGetTexParameteriv") == 0) return NULL;
     return dlsym(h, sym);
 }
 

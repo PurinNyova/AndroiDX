@@ -17,6 +17,21 @@ Not done: `simpleperf`/Perfetto traces, `am start -W` timings, GC logs, memory p
 capture (RenderDoc/AGI), any A/B build. Every "cost" below is inferred from code plus log volume,
 not measured.
 
+## Validation pass (2026-11-30, branch `perf/gl-swizzle-portfs`)
+
+Re-checked every finding against the code, the existing log and Unity's docs. Still no device run.
+
+| # | Verdict | Action |
+|---|---|---|
+| F1 | **Confirmed.** Log shows `fixed swizzle [0x0,0x0,0x0,0x0]` every frame on all three planes: the query fails, so the set is retried and fails too. Because the swizzle never applied on GLES, video already renders without it; removing the calls changes no pixels. | **Fixed** in `src/native/shims/port_redirect.c`: `dlsym("glGetTexParameteriv")` returns NULL, so upstream skips the block (upstream stays unmodified). |
+| F2 | Confirmed, but smaller than written: the copy chain is real, but the only cheap win (skip upload when `decoded_seq` is unchanged) needs edits inside upstream `cri_ware_unity.c`, which is still compiled unmodified. | Not fixed. Do it when upstream gets vendored. |
+| F3 | **Partly wrong.** `Directory.GetFiles(dir, "*")` is not an extra walk: a pattern-filtered `GetFiles` enumerates the same entries. The real self-inflicted cost is one regex build per file (~12k at boot). `ResolveDir` only walks parents on a case miss. | **Fixed** in `PortFs.cs`: one compiled `Regex` per `GetFiles` call. |
+| F4 | Valid but unmeasured: uncontended `lock` + `HashSet` probe is tens of ns per call. Not worth losing the diagnostics without a counter showing calls/frame. | Not changed. |
+| F5 | Valid (the log shows a stack trace under each first-call line). | Not changed; needs a `port.ini` switch design. |
+| F6 | **Mostly wrong.** Unity 2018.4 docs: null checks and array bounds checks are **on by default**; only divide-by-zero checks are off by default. Our flags match stock Unity except `--enable-divide-by-zero-check`. Dropping that one changes integer `/0` from an exception to undefined result, and the game shipped on Mono where it throws. | Not changed. |
+| F8 (new) | **Confirmed and measured.** Load is CPU-bound (IL2CPP loads several times faster than Mono on the same storage). `DataManager.Deserialize<T>` does `new XmlSerializer(typeof(T))` for each of ~17.8k XML files. The game's Mono `System.Xml` (4.6.57) caches the mapping; the IL2CPP unityaot `System.Xml` (4.0.30319) rebuilds it by reflection every call. | **Fixed:** ILPatcher routes that one `newobj` to `PortRuntime.PortXml.Serializer(Type)`, cached per type and per thread (the loader runs ~19 threads). Tab S7, IL2CPP, SD-card root, 2 runs each: data-load stage (`Aime.IsFirmUpdating` → `System.IsDevelop` log gap) **180-182 s → 133-135 s**, boot to `Accounting.IsAvailable` **267-273 s → 219 s**. |
+| F7 | Confirmed but mis-described: the fill buffers are native `malloc`, not managed, so Boehm GC is not involved. It only runs before the first decoded frame. | Not changed (cost is a few frames per movie start). |
+
 ## TL;DR
 
 | # | Finding | Where | Type | Confidence |
