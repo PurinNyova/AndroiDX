@@ -10,18 +10,19 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 
 ## Playability tracker
 
-✅ works · 🟡 partial / untested · ❌ not working · ⏳ not started. Details in `handoff.md`.
+✅ works · 🟡 partial · ❔ untested · ❌ not working · ⏳ not started. Details in `handoff.md`.
 
 | Area | x86 (MuMu, Mono) | ARMv7 (Tab S7, Mono) | ARM64 (Tab S7, IL2CPP) | Notes |
 |---|---|---|---|---|
 | Boot to attract screen | ✅ | ✅ | ✅ | |
-| Touch panel + ring buttons | ✅ | ✅ | ✅ | rim touches drive buttons 1–8; top of screen = Select |
+| Touch panel | ✅ | 🟡 | 🟡 | unreliable on real devices: fast slides skip sensors and some taps miss, because touch is read once per frame as a single point per finger (fix planned on `feat/touch-events`) |
+| Ring buttons | ✅ | ✅ | ✅ | rim touches drive buttons 1–8; top of screen = Select |
 | Guest login → mode select | ✅ | ✅ | ✅ | |
 | Music select → play a song → results | ✅ | ✅ | ✅ | |
 | Audio (BGM / SE) | ✅ | ✅ | ✅ | AAudio sink |
 | Video (movies / backgrounds) | ✅ | ✅ | ✅ | original USM files, VP9 decoded by Android MediaCodec |
 | Performance (boot / load times) | Great | Extremely Slow | Playable | Mono JIT on 32-bit ARMv7 is the bottleneck on the Tab S7 |
-| Mods (MelonLoader + AquaMai) | ✅ | 🟡 | ❌ | Mono only; the mod stack is not deployed on the Tab S7 yet |
+| Mods (MelonLoader + AquaMai) | ✅ | ❔ | ❌ | Mono only; the mod stack is not deployed on the Tab S7 yet |
 | Network (AquaDX / WorldLink) | ⏳ | ⏳ | ⏳ | |
 | Saved records (backup) | ⏳ | ⏳ | ⏳ | |
 
