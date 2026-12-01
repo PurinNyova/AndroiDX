@@ -63,6 +63,7 @@ namespace PortRuntime
         {
             Sample();
             PortOverlay.Frame(Time.unscaledDeltaTime * 1000f, _touch);
+            PortOverlay.ApplyGraphics();
             PortMods.Init(); // one-shot: boots the MelonLoader mod stack (AquaMai) if deployed
             var tp = InputManager.TpNow;
             if (tp != null && tp.Length > 0)

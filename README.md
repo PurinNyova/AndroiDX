@@ -178,6 +178,7 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 - **Overlays:** a performance graph (frame times with 60/30 fps lines, FPS, RAM and CPU of the app), a live map of the 34 touch sensors the game sees, and a log viewer (this app's logcat, with an errors-only filter).
 - **Touch:** switch between event touch (every touch sample, with a finger size) and the old once-per-frame reading, and a finger size slider, both live. They start from `TouchEvents` / `TouchRadius` in `port.ini` each launch. With the touch map on, each finger is drawn as a circle the size the game uses.
 - **Performance graph extras:** device temperature (and Android's throttling level, when it reports one) and touch samples per game frame.
+- **Graphics:** tap to cycle the frame rate cap (60 default, 120, 30, or the display's vsync rate), MSAA (4x as the game ships, 2x, off) and render resolution (100/75/50 %). These apply live and are remembered. The render thread (default / multi / single) applies after Restart.
 - **App:** restart the game (long press), keep the screen on (default on), save the full log to `<data folder>/logs/`, and quit (long press).
 
 ### Optional: tweaks and mods

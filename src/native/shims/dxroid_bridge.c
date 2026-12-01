@@ -135,6 +135,11 @@ EXPORT uint32_t dxroid_touch_samples(void) { return atomic_load(&g_samples); }
 
 EXPORT float dxroid_radius_view(void) { return atomic_load(&g_radius_view); }
 
+// Menu graphics settings, packed: fps cap | MSAA << 8 | resolution % << 16. 0 until the menu sets it.
+static _Atomic int g_gfx;
+EXPORT int dxroid_gfx(void) { return atomic_load(&g_gfx); }
+EXPORT void dxroid_set_gfx(int packed) { atomic_store(&g_gfx, packed); }
+
 // Sensors under a finger now, plus every sensor any sample crossed since the last call. Game thread, once per frame.
 EXPORT uint64_t dxroid_take_touch(void) {
     uint64_t m = atomic_exchange(&g_latch, 0);
@@ -214,6 +219,11 @@ JNIEXPORT jint JNICALL Java_dxroid_Bridge_touchSamples(JNIEnv *env, jclass cls) 
 JNIEXPORT jfloat JNICALL Java_dxroid_Bridge_radiusView(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
     return dxroid_radius_view();
+}
+
+JNIEXPORT void JNICALL Java_dxroid_Bridge_setGfx(JNIEnv *env, jclass cls, jint packed) {
+    (void)env; (void)cls;
+    dxroid_set_gfx(packed);
 }
 
 

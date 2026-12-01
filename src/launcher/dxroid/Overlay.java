@@ -99,6 +99,7 @@ final class Overlay extends FrameLayout {
         addView(fab, new LayoutParams(px(56), px(56)));
 
         applyShown();
+        pushGfx();
     }
 
     SharedPreferences prefs() { return act.getSharedPreferences("dxroid", Context.MODE_PRIVATE); }
@@ -157,6 +158,16 @@ final class Overlay extends FrameLayout {
         });
         col.addView(radius);
 
+        col.addView(section("Graphics"));
+        LinearLayout gfx = row();
+        gfx.addView(cycle("gfxFps", 60, new int[] {60, 120, 30, 0}, v -> v == 0 ? "FPS: vsync" : "FPS: " + v, this::pushGfx));
+        gfx.addView(cycle("gfxMsaa", 4, new int[] {4, 2, 0}, v -> v == 0 ? "MSAA: off" : "MSAA: " + v + "x", this::pushGfx));
+        gfx.addView(cycle("gfxRes", 100, new int[] {100, 75, 50}, v -> "Res: " + v + "%", this::pushGfx));
+        col.addView(gfx);
+        LinearLayout thr = row();
+        thr.addView(cycle("gfxThread", 0, new int[] {0, 1, 2}, v -> "Render thread: " + THREAD_NAMES[v] + " (restart)", () -> toast("Applies after Restart")));
+        col.addView(thr);
+
         col.addView(section("App"));
         Switch screen = new Switch(act);
         screen.setText("Keep screen on");
@@ -201,6 +212,31 @@ final class Overlay extends FrameLayout {
         }
         menu.setVisibility(on ? VISIBLE : GONE);
         fab.wake();
+    }
+
+    static final String[] THREAD_NAMES = {"default", "multi", "single"};
+
+    interface Label { String of(int v); }
+
+    /** A button that steps through values on each tap, saved in prefs under key. */
+    private Button cycle(String key, int def, int[] values, Label label, Runnable changed) {
+        Button b = smallButton(label.of(prefs().getInt(key, def)), null);
+        b.setOnClickListener(v -> {
+            int cur = prefs().getInt(key, def), i = 0;
+            while (i < values.length && values[i] != cur) i++;
+            int next = values[(i + 1) % values.length];
+            prefs().edit().putInt(key, next).apply();
+            b.setText(label.of(next));
+            changed.run();
+        });
+        return b;
+    }
+
+    /** Sends the saved fps cap / MSAA / resolution to the game (applied on its next frame). */
+    void pushGfx() {
+        if (!Bridge.OK) return;
+        SharedPreferences p = prefs();
+        Bridge.setGfx(p.getInt("gfxFps", 60) | p.getInt("gfxMsaa", 4) << 8 | p.getInt("gfxRes", 100) << 16);
     }
 
     private Button holdButton(String text, int bits) {
