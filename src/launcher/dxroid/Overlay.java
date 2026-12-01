@@ -132,9 +132,12 @@ final class Overlay extends FrameLayout {
 
         col.addView(section("Touch"));
         touchMode = new Switch(act);
-        touchMode.setText("Event touch (every sample + finger size); off = old per-frame reading");
+        touchMode.setText("Touch mode: Event");
         touchMode.setTextColor(Color.WHITE);
-        touchMode.setOnCheckedChangeListener((b, on) -> { if (!syncing) Bridge.setTouchMode(on); });
+        touchMode.setOnCheckedChangeListener((b, on) -> {
+            touchMode.setText(on ? "Touch mode: Event" : "Touch mode: Per-frame");
+            if (!syncing) Bridge.setTouchMode(on);
+        });
         col.addView(touchMode);
 
         col.addView(section("App"));
