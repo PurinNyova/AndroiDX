@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
@@ -17,8 +18,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Pre-start screen: pick the game data folder, then start Unity. The chosen path is written to
@@ -26,9 +31,10 @@ import java.util.List;
  */
 public class LauncherActivity extends Activity {
     static final String MARKER = "Sinmai_Data";
+    static final String NET_INI = "network.ini";
     private LinearLayout list;
     private TextView status;
-    private EditText custom;
+    private EditText custom, server, accessCode;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -47,6 +53,16 @@ public class LauncherActivity extends Activity {
         access.setText("Grant \"All files access\" (needed for folders outside the app)");
         access.setOnClickListener(v -> requestAllFiles());
         root.addView(access);
+
+        // Online play: saved into <data folder>/network.ini on start. Empty server = offline.
+        // Above the folder list because tapping a folder starts the game immediately.
+        String[] net = readNet(new File(prefs().getString("root", ""), NET_INI));
+        root.addView(text("Online server (optional, empty = offline). ALL.Net + Aime host, e.g. 192.168.1.90", 14));
+        server = field(net[0], InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        root.addView(server);
+        root.addView(text("Access code (20 digits, the card the CARD button taps)", 14));
+        accessCode = field(net[1], InputType.TYPE_CLASS_NUMBER);
+        root.addView(accessCode);
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -79,6 +95,46 @@ public class LauncherActivity extends Activity {
         t.setTextColor(Color.WHITE);
         t.setPadding(0, 16, 0, 16);
         return t;
+    }
+
+    private EditText field(String value, int type) {
+        EditText e = new EditText(this);
+        e.setTextColor(Color.WHITE);
+        e.setSingleLine(true);
+        e.setInputType(type);
+        e.setText(value);
+        return e;
+    }
+
+    private static String[] readNet(File ini) {
+        String[] out = {"", ""};
+        if (!ini.isFile()) return out;
+        try {
+            for (String line : Files.readAllLines(ini.toPath(), StandardCharsets.UTF_8)) {
+                String key = key(line);
+                String value = line.substring(line.indexOf('=') + 1).trim();
+                if (key.equals("server")) out[0] = value;
+                else if (key.equals("accesscode")) out[1] = value;
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    private static String key(String line) {
+        int eq = line.indexOf('=');
+        return eq > 0 ? line.substring(0, eq).trim().toLowerCase(Locale.ROOT) : "";
+    }
+
+    // Replaces Server=/AccessCode= and keeps every other line (Keychip=, comments). No lines left = file removed.
+    static void writeNet(File ini, String server, String accessCode) throws IOException {
+        List<String> lines = new ArrayList<>();
+        if (ini.isFile())
+            for (String line : Files.readAllLines(ini.toPath(), StandardCharsets.UTF_8))
+                if (!key(line).equals("server") && !key(line).equals("accesscode")) lines.add(line);
+        if (!server.isEmpty()) lines.add("Server=" + server);
+        if (!accessCode.isEmpty()) lines.add("AccessCode=" + accessCode);
+        if (lines.isEmpty()) { ini.delete(); return; }
+        Files.write(ini.toPath(), lines, StandardCharsets.UTF_8);
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("dxroid", MODE_PRIVATE); }
@@ -133,11 +189,23 @@ public class LauncherActivity extends Activity {
             status.setText("No " + MARKER + " folder in: " + path + (allFiles() ? "" : " (grant All files access?)"));
             return;
         }
+        String host = server.getText().toString().trim();
+        String code = accessCode.getText().toString().trim();
+        if (!code.isEmpty() && !code.matches("[0-9]{20}")) {
+            status.setText("Access code must be exactly 20 digits (or empty)");
+            return;
+        }
         prefs().edit().putString("root", path).apply();
         try (FileOutputStream f = new FileOutputStream(new File(getFilesDir(), "data_root.txt"))) {
             f.write(path.getBytes("UTF-8"));
         } catch (Exception e) {
             status.setText("Cannot save choice: " + e);
+            return;
+        }
+        try {
+            writeNet(new File(path, NET_INI), host, code);
+        } catch (Exception e) {
+            status.setText("Cannot save " + NET_INI + ": " + e);
             return;
         }
         startActivity(new Intent(this, GameActivity.class));

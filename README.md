@@ -183,7 +183,7 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 
 ### Optional: online play (ALL.Net private server)
 
-Put a `network.ini` next to the game's ini file in the data folder:
+Fill in **Server address** and **Access code** on the start screen (above the folder list). They're saved to `network.ini` in the data folder; leave the server empty to play offline. You can also edit the file by hand:
 
 ```ini
 Server=192.168.1.90          ; ALL.Net host (host, host:port or URL); no file = offline, as before
