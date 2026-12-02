@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using AMDaemonFake;
 using PortRuntime;
 
 namespace PortRuntime.Tests
@@ -29,6 +30,7 @@ namespace PortRuntime.Tests
                 TestPortConfig();
                 TestPortFs();
                 TestPortXml();
+                TestAllnetClient();
                 Console.WriteLine("port_input: " + _checks + " checks passed");
                 return 0;
             }
@@ -442,6 +444,62 @@ namespace PortRuntime.Tests
                 var row = (XmlRow)a.Deserialize(new StringReader("<XmlRow><id>" + i + "</id><name>n" + i + "</name></XmlRow>"));
                 Check(row.id == i && row.name == "n" + i, "reused serializer deserializes file " + i);
             }
+        }
+
+        // ALL.Net PowerOn client in the AMDaemon fake: URL/serial forms, request encoding, reply parsing.
+        private static void TestAllnetClient()
+        {
+            Check(AllnetClient.PowerOnUrl("192.168.1.90") == "http://192.168.1.90/sys/servlet/PowerOn", "bare host");
+            Check(AllnetClient.PowerOnUrl("aquadx.example:8080/") == "http://aquadx.example:8080/sys/servlet/PowerOn", "host:port");
+            Check(AllnetClient.PowerOnUrl("https://x.example") == "https://x.example/sys/servlet/PowerOn", "scheme kept");
+            Check(AllnetClient.PowerOnUrl("http://x.example/custom/PowerOn") == "http://x.example/custom/PowerOn", "full URL kept");
+            Check(AllnetClient.ShortSerial("A69E-01A88888888") == "A69E01A8888", "short serial");
+
+            var kv = System.Text.Encoding.UTF8.GetString(AllnetClient.Unzlib(Convert.FromBase64String(AllnetClient.RequestBody("A69E01A8888", 7))));
+            Check(kv.StartsWith("game_id=SDEZ&ver=1.65&serial=A69E01A8888&", StringComparison.Ordinal) && kv.EndsWith("&token=7", StringComparison.Ordinal), "request round-trips through zlib/base64");
+            // Real AquaDX shape: deflate stream must have a valid zlib header (Java's Inflater checks it).
+            var z = AllnetClient.Zlib(new byte[] { 1, 2, 3 });
+            Check(z[0] == 0x78 && (z[0] * 256 + z[1]) % 31 == 0, "zlib header valid");
+
+            var aqua = "stat=1&name=&place_id=123&region0=1&region_name0=W&region_name1=X&region_name2=Y&region_name3=Z&country=JPN&nickname=AquaDX&uri=http://192.168.1.90/g/SDEZ/1.65/&host=192.168.1.90&allnet_id=456&res_ver=3&token=1\n";
+            var r = AllnetClient.ParseResponse(System.Text.Encoding.UTF8.GetBytes(aqua));
+            Check(r != null && r.Uri == "http://192.168.1.90/g/SDEZ/1.65/" && r.Host == "192.168.1.90", "AquaDX reply: uri/host");
+            Check(r.PlaceId == 0x123 && r.Region0 == 1 && r.RegionNames[0] == "W" && r.Nickname == "AquaDX" && r.Country == "JPN", "AquaDX reply: shop fields");
+            var wrapped = System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(AllnetClient.Zlib(System.Text.Encoding.UTF8.GetBytes("stat=1&uri=http://h:81/g/SDEZ/1.65/&name=A%20B"))));
+            var w = AllnetClient.ParseResponse(wrapped);
+            Check(w != null && w.Host == "h" && w.Name == "A B", "DFI-wrapped reply, host from uri, url-decoded name");
+            Check(AllnetClient.ParseResponse(System.Text.Encoding.UTF8.GetBytes("stat=0&uri=http://h/")) == null, "stat!=1 refused");
+            Check(AllnetClient.ParseResponse(System.Text.Encoding.UTF8.GetBytes("stat=1&uri=")) == null, "empty uri refused");
+            Check(AllnetClient.ParseResponse(System.Text.Encoding.UTF8.GetBytes("<html>")) == null, "garbage refused");
+
+            // AimeDB: access code BCD, lookup packet layout (AquaDX AimeDbClient.createReqLookupV2), AES round trip, reply.
+            var bcd = AllnetClient.AccessCodeBytes("0123-4567-8901-2345-6789");
+            Check(bcd != null && bcd[0] == 0x01 && bcd[1] == 0x23 && bcd[9] == 0x89, "access code -> BCD");
+            Check(AllnetClient.AccessCodeBytes("123") == null && AllnetClient.AccessCodeBytes("0123456789012345678x") == null, "bad access codes rejected");
+            var pkt = AllnetClient.AimePacket(0x0f, "A69E01A8888", 291, bcd);
+            Check(pkt.Length == 48 && pkt[0] == 0x3e && pkt[1] == 0xa1 && pkt[4] == 0x0f && pkt[6] == 48, "lookup header");
+            Check(System.Text.Encoding.ASCII.GetString(pkt, 0x0a, 4) == "SDEZ" && pkt[0x10] == 0x23 && pkt[0x11] == 0x01, "game id + store id LE");
+            Check(System.Text.Encoding.ASCII.GetString(pkt, 0x14, 11) == "A69E01A8888" && pkt[0x20] == 0x01 && pkt[0x29] == 0x89, "keychip + access code");
+            var enc = AllnetClient.Aes(pkt, true);
+            Check(enc.Length == 48 && enc[0] != 0x3e && Convert.ToBase64String(AllnetClient.Aes(enc, false)) == Convert.ToBase64String(pkt), "AES-ECB round trip");
+            var reply = new byte[0x130];
+            reply[0] = 0x3e; reply[1] = 0xa1; reply[4] = 0x10; reply[8] = 1;
+            BitConverter.GetBytes(743615757).CopyTo(reply, 0x20); // little-endian on every host this runs on
+            Check(AllnetClient.AimeIdFromReply(reply) == 743615757, "lookup reply -> aime id");
+            reply[0x20] = 0xff; reply[0x21] = 0xff; reply[0x22] = 0xff; reply[0x23] = 0xff;
+            Check(AllnetClient.AimeIdFromReply(reply) == -1, "unregistered card (-1) -> none");
+
+            var ini = Path.Combine(Path.GetTempPath(), "dxroid-net-" + Guid.NewGuid().ToString("N") + ".ini");
+            try
+            {
+                File.WriteAllText(ini, "[allnet]\nServer = 192.168.1.90 ; local AquaDX\n# Keychip=ignored\nKeychip=A69E-01A12345678\nAccessCode=01234567890123456789\n");
+                string server, keychip, code;
+                AllnetClient.ReadConfig(ini, out server, out keychip, out code);
+                Check(server == "192.168.1.90" && keychip == "A69E-01A12345678" && code == "01234567890123456789", "network.ini parsed");
+                AllnetClient.ReadConfig(ini + ".missing", out server, out keychip);
+                Check(server == null && keychip == null, "missing network.ini = offline");
+            }
+            finally { File.Delete(ini); }
         }
     }
 

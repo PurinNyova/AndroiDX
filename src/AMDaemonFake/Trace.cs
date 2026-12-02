@@ -18,6 +18,14 @@ namespace AMDaemonFake
             {
                 if (!Seen.Add(name))
                     return;
+            }
+            Log("first call: " + name);
+        }
+
+        internal static void Log(string message)
+        {
+            lock (Seen)
+            {
                 if (!_resolved)
                 {
                     _resolved = true;
@@ -27,7 +35,7 @@ namespace AMDaemonFake
                 }
             }
             if (_log != null)
-                _log.Invoke(null, new object[] { "[AMDaemonFake] first call: " + name });
+                _log.Invoke(null, new object[] { "[AMDaemonFake] " + message });
         }
     }
 }

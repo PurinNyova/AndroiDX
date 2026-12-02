@@ -6,109 +6,6 @@ namespace AMDaemon
 {
     public partial struct AccessCode : global::System.IComparable<global::AMDaemon.AccessCode>, global::System.IEquatable<global::AMDaemon.AccessCode>
     {
-        public static readonly global::System.Int32 DigitCount;
-        public static readonly global::AMDaemon.AccessCode Invalid;
-        public static readonly global::System.Int32 Size;
-        public static readonly global::AMDaemon.AccessCode Zero;
-        public AccessCode(global::System.Byte[] values)
-        {
-            this = default;
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode..ctor");
-        }
-        public global::System.Boolean IsValid
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.IsValid"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public static global::System.Boolean CanMake(global::System.String src)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.CanMake");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean CanMake(global::System.String src, global::System.String separator)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.CanMake");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::System.Int32 CompareTo(global::AMDaemon.AccessCode other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.CompareTo");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public global::System.Boolean Equals(global::AMDaemon.AccessCode other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Boolean Equals(global::System.Object obj)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::System.Int32 GetDigit(global::System.Int32 digitIndex)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.GetDigit");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public override global::System.Int32 GetHashCode()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.GetHashCode");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public global::System.Byte[] GetValues()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.GetValues");
-            return global::AMDaemonFake.Defaults.Of<global::System.Byte[]>();
-        }
-        public static global::AMDaemon.AccessCode Make(global::System.String src)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.Make");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AccessCode>();
-        }
-        public static global::AMDaemon.AccessCode Make(global::System.String src, global::System.String separator)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.Make");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AccessCode>();
-        }
-        public override global::System.String ToString()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public global::System.String ToString(global::System.String separator)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public static global::System.Boolean operator ==(global::AMDaemon.AccessCode l, global::AMDaemon.AccessCode r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.op_Equality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >(global::AMDaemon.AccessCode l, global::AMDaemon.AccessCode r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.op_GreaterThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >=(global::AMDaemon.AccessCode l, global::AMDaemon.AccessCode r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.op_GreaterThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator !=(global::AMDaemon.AccessCode l, global::AMDaemon.AccessCode r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.op_Inequality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <(global::AMDaemon.AccessCode l, global::AMDaemon.AccessCode r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.op_LessThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <=(global::AMDaemon.AccessCode l, global::AMDaemon.AccessCode r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AccessCode.op_LessThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
     }
     public static partial class Aime
     {
@@ -122,14 +19,6 @@ namespace AMDaemon
         {
             get { global::AMDaemonFake.Trace.Call("AMDaemon.Aime.FirmUpdateProgress"); return global::AMDaemonFake.Defaults.Of<global::System.Single>(); }
         }
-        public static global::System.Boolean IsAvailable
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Aime.IsAvailable"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public static global::System.Boolean IsDBAlive
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Aime.IsDBAlive"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
         public static global::System.Boolean IsFirmUpdating
         {
             get { global::AMDaemonFake.Trace.Call("AMDaemon.Aime.IsFirmUpdating"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
@@ -137,14 +26,6 @@ namespace AMDaemon
         public static global::AMDaemon.RequestState LastSendLogState
         {
             get { global::AMDaemonFake.Trace.Call("AMDaemon.Aime.LastSendLogState"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.RequestState>(); }
-        }
-        public static global::System.Int32 UnitCount
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Aime.UnitCount"); return global::AMDaemonFake.Defaults.Of<global::System.Int32>(); }
-        }
-        public static global::AMDaemon.LazyCollection<global::AMDaemon.AimeUnit> Units
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Aime.Units"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.LazyCollection<global::AMDaemon.AimeUnit>>(); }
         }
         public static global::AMDaemon.LazyCollection<global::AMDaemon.AimeCampaignProgress> GetCampaignProgresses(global::AMDaemon.AimeId aimeId)
         {
@@ -324,76 +205,6 @@ namespace AMDaemon
     }
     public partial struct AimeId : global::System.IComparable<global::AMDaemon.AimeId>, global::System.IEquatable<global::AMDaemon.AimeId>
     {
-        public static readonly global::AMDaemon.AimeId Invalid;
-        public static readonly global::AMDaemon.AimeId Zero;
-        public AimeId(global::System.UInt32 value)
-        {
-            this = default;
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId..ctor");
-        }
-        public global::System.Boolean IsValid
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.IsValid"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.UInt32 Value
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.Value"); return global::AMDaemonFake.Defaults.Of<global::System.UInt32>(); }
-        }
-        public global::System.Int32 CompareTo(global::AMDaemon.AimeId other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.CompareTo");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public global::System.Boolean Equals(global::AMDaemon.AimeId other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Boolean Equals(global::System.Object obj)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Int32 GetHashCode()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.GetHashCode");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public override global::System.String ToString()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public static global::System.Boolean operator ==(global::AMDaemon.AimeId l, global::AMDaemon.AimeId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.op_Equality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >(global::AMDaemon.AimeId l, global::AMDaemon.AimeId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.op_GreaterThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >=(global::AMDaemon.AimeId l, global::AMDaemon.AimeId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.op_GreaterThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator !=(global::AMDaemon.AimeId l, global::AMDaemon.AimeId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.op_Inequality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <(global::AMDaemon.AimeId l, global::AMDaemon.AimeId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.op_LessThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <=(global::AMDaemon.AimeId l, global::AMDaemon.AimeId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeId.op_LessThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
     }
     public enum AimeLedStatus : int
     {
@@ -412,101 +223,6 @@ namespace AMDaemon
     }
     public partial struct AimeOfflineId : global::System.IComparable<global::AMDaemon.AimeOfflineId>, global::System.IEquatable<global::AMDaemon.AimeOfflineId>
     {
-        public static readonly global::System.Int32 Size;
-        public static readonly global::AMDaemon.AimeOfflineId Zero;
-        public AimeOfflineId(global::System.Byte[] values)
-        {
-            this = default;
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId..ctor");
-        }
-        public global::System.Boolean IsValid
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.IsValid"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::AMDaemon.AimeOfflineIdType Type
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.Type"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeOfflineIdType>(); }
-        }
-        public global::System.Int32 CompareTo(global::AMDaemon.AimeOfflineId other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.CompareTo");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public global::System.Boolean Equals(global::AMDaemon.AimeOfflineId other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Boolean Equals(global::System.Object obj)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::AMDaemon.AccessCode GetAccessCodeData()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.GetAccessCodeData");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AccessCode>();
-        }
-        public global::AMDaemon.FeliCaId GetFeliCaIdData()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.GetFeliCaIdData");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.FeliCaId>();
-        }
-        public override global::System.Int32 GetHashCode()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.GetHashCode");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public global::System.Byte[] GetValues()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.GetValues");
-            return global::AMDaemonFake.Defaults.Of<global::System.Byte[]>();
-        }
-        public static global::AMDaemon.AimeOfflineId Make(global::AMDaemon.AccessCode accessCode)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.Make");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeOfflineId>();
-        }
-        public static global::AMDaemon.AimeOfflineId Make(global::AMDaemon.FeliCaId feliCaId)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.Make");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeOfflineId>();
-        }
-        public override global::System.String ToString()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public static global::System.Boolean operator ==(global::AMDaemon.AimeOfflineId l, global::AMDaemon.AimeOfflineId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.op_Equality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >(global::AMDaemon.AimeOfflineId l, global::AMDaemon.AimeOfflineId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.op_GreaterThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >=(global::AMDaemon.AimeOfflineId l, global::AMDaemon.AimeOfflineId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.op_GreaterThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator !=(global::AMDaemon.AimeOfflineId l, global::AMDaemon.AimeOfflineId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.op_Inequality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <(global::AMDaemon.AimeOfflineId l, global::AMDaemon.AimeOfflineId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.op_LessThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <=(global::AMDaemon.AimeOfflineId l, global::AMDaemon.AimeOfflineId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeOfflineId.op_LessThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
     }
     public enum AimeOfflineIdType : int
     {
@@ -770,122 +486,9 @@ namespace AMDaemon
     }
     public sealed partial class AimeResult
     {
-        public global::AMDaemon.AccessCode AccessCode
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.AccessCode"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AccessCode>(); }
-        }
-        public global::AMDaemon.AimeId AimeId
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.AimeId"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeId>(); }
-        }
-        public global::System.String FirmVersion
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.FirmVersion"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public global::System.String HardVersion
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.HardVersion"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public global::System.Boolean IsMobile
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.IsMobile"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.Boolean IsReaderDetected
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.IsReaderDetected"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.Boolean IsSegaIdRegistered
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.IsSegaIdRegistered"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.Boolean IsValid
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.IsValid"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::AMDaemon.AimeOfflineId OfflineId
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.OfflineId"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeOfflineId>(); }
-        }
-        public global::System.Int32 RelatedAimeIdCount
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.RelatedAimeIdCount"); return global::AMDaemonFake.Defaults.Of<global::System.Int32>(); }
-        }
-        public global::AMDaemon.LazyCollection<global::AMDaemon.AimeId> RelatedAimeIds
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.RelatedAimeIds"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.LazyCollection<global::AMDaemon.AimeId>>(); }
-        }
-        public global::System.String SegaIdAuthKey
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeResult.SegaIdAuthKey"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
     }
     public sealed partial class AimeUnit
     {
-        public global::AMDaemon.AimeCommand BusyCommand
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.BusyCommand"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeCommand>(); }
-        }
-        public global::System.Boolean CanStart
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.CanStart"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::AMDaemon.AimeConfirm Confirm
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.Confirm"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeConfirm>(); }
-        }
-        public global::AMDaemon.AimeErrorInfo ErrorInfo
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.ErrorInfo"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeErrorInfo>(); }
-        }
-        public global::System.Boolean HasConfirm
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.HasConfirm"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.Boolean HasError
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.HasError"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.Boolean HasResult
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.HasResult"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.Boolean IsBusy
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.IsBusy"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::AMDaemon.AimeLedStatus LedStatus
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.LedStatus"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeLedStatus>(); }
-        }
-        public global::AMDaemon.AimeResult Result
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.Result"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.AimeResult>(); }
-        }
-        public global::System.Boolean AcceptConfirm()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.AcceptConfirm");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::System.Boolean Cancel()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.Cancel");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::System.Boolean SetLed(global::System.Boolean onR, global::System.Boolean onG, global::System.Boolean onB)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.SetLed");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::System.Boolean SetLedStatus(global::AMDaemon.AimeLedStatus status)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.SetLedStatus");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::System.Boolean Start(global::AMDaemon.AimeCommand command)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.AimeUnit.Start");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
     }
     public partial struct AnalogInput
     {
@@ -1032,10 +635,6 @@ namespace AMDaemon
         public static global::System.DateTime CreationTime
         {
             get { global::AMDaemonFake.Trace.Call("AMDaemon.AppImage.CreationTime"); return global::AMDaemonFake.Defaults.Of<global::System.DateTime>(); }
-        }
-        public static global::AMDaemon.Version CurrentVersion
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.AppImage.CurrentVersion"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.Version>(); }
         }
         public static global::System.Int32 OptionCount
         {
@@ -3640,55 +3239,6 @@ namespace AMDaemon
     }
     public partial struct SerialId : global::System.IEquatable<global::AMDaemon.SerialId>
     {
-        public static readonly global::System.Int32 ShortLength;
-        public static readonly global::System.Int32 StandardLength;
-        public global::System.Boolean IsEmpty
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.IsEmpty"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public global::System.String ShortValue
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.ShortValue"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public global::System.String Value
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.Value"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public global::System.Boolean Equals(global::AMDaemon.SerialId other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Boolean Equals(global::System.Object obj)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Int32 GetHashCode()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.GetHashCode");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public override global::System.String ToString()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public global::System.String ToString(global::System.Boolean useShort)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public static global::System.Boolean operator ==(global::AMDaemon.SerialId l, global::AMDaemon.SerialId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.op_Equality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator !=(global::AMDaemon.SerialId l, global::AMDaemon.SerialId r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.SerialId.op_Inequality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
     }
     public partial struct SwitchInput
     {
@@ -3791,10 +3341,6 @@ namespace AMDaemon
         {
             get { global::AMDaemonFake.Trace.Call("AMDaemon.System.AppRootPath"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
         }
-        public static global::AMDaemon.SerialId BoardId
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.System.BoardId"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.SerialId>(); }
-        }
         public static global::System.String GameId
         {
             get { global::AMDaemonFake.Trace.Call("AMDaemon.System.GameId"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
@@ -3802,10 +3348,6 @@ namespace AMDaemon
         public static global::System.Boolean IsDevelop
         {
             get { global::AMDaemonFake.Trace.Call("AMDaemon.System.IsDevelop"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public static global::AMDaemon.SerialId KeychipId
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.System.KeychipId"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.SerialId>(); }
         }
         public static global::System.UInt32 ModelType
         {
@@ -4207,105 +3749,5 @@ namespace AMDaemon
     }
     public partial struct Version : global::System.IComparable<global::AMDaemon.Version>, global::System.IEquatable<global::AMDaemon.Version>
     {
-        public static readonly global::System.UInt32 MajorLimit;
-        public static readonly global::System.UInt32 MinorLimit;
-        public static readonly global::System.UInt32 PatchLimit;
-        public static readonly global::AMDaemon.Version Zero;
-        public global::System.UInt32 Major
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Version.Major"); return global::AMDaemonFake.Defaults.Of<global::System.UInt32>(); }
-        }
-        public global::System.UInt32 Minor
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Version.Minor"); return global::AMDaemonFake.Defaults.Of<global::System.UInt32>(); }
-        }
-        public global::System.UInt32 Patch
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Version.Patch"); return global::AMDaemonFake.Defaults.Of<global::System.UInt32>(); }
-        }
-        public global::System.UInt32 Value
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Version.Value"); return global::AMDaemonFake.Defaults.Of<global::System.UInt32>(); }
-        }
-        public static global::System.Boolean CanMake(global::System.String src)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.CanMake");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean CanMake(global::System.UInt32 major, global::System.UInt32 minor, global::System.UInt32 patch)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.CanMake");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public global::System.Int32 CompareTo(global::AMDaemon.Version other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.CompareTo");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public global::System.Boolean Equals(global::AMDaemon.Version other)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Boolean Equals(global::System.Object obj)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.Equals");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public override global::System.Int32 GetHashCode()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.GetHashCode");
-            return global::AMDaemonFake.Defaults.Of<global::System.Int32>();
-        }
-        public static global::AMDaemon.Version Make(global::System.String src)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.Make");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.Version>();
-        }
-        public static global::AMDaemon.Version Make(global::System.UInt32 major, global::System.UInt32 minor, global::System.UInt32 patch)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.Make");
-            return global::AMDaemonFake.Defaults.Of<global::AMDaemon.Version>();
-        }
-        public override global::System.String ToString()
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public global::System.String ToString(global::System.Boolean withoutPatch)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.ToString");
-            return global::AMDaemonFake.Defaults.Of<global::System.String>();
-        }
-        public static global::System.Boolean operator ==(global::AMDaemon.Version l, global::AMDaemon.Version r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.op_Equality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >(global::AMDaemon.Version l, global::AMDaemon.Version r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.op_GreaterThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator >=(global::AMDaemon.Version l, global::AMDaemon.Version r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.op_GreaterThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator !=(global::AMDaemon.Version l, global::AMDaemon.Version r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.op_Inequality");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <(global::AMDaemon.Version l, global::AMDaemon.Version r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.op_LessThan");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
-        public static global::System.Boolean operator <=(global::AMDaemon.Version l, global::AMDaemon.Version r)
-        {
-            global::AMDaemonFake.Trace.Call("AMDaemon.Version.op_LessThanOrEqual");
-            return global::AMDaemonFake.Defaults.Of<global::System.Boolean>();
-        }
     }
 }
