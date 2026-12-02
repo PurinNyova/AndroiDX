@@ -34,7 +34,7 @@ public class LauncherActivity extends Activity {
     static final String NET_INI = "network.ini";
     private LinearLayout list;
     private TextView status;
-    private EditText custom, server, accessCode;
+    private EditText custom, server, accessCode, keychip;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -63,6 +63,9 @@ public class LauncherActivity extends Activity {
         root.addView(text("Access code (20 digits, the card the CARD button taps)", 14));
         accessCode = field(net[1], InputType.TYPE_CLASS_NUMBER);
         root.addView(accessCode);
+        root.addView(text("Keychip (optional, e.g. A69E-01A88888888; servers like AquaNet link it to your account)", 14));
+        keychip = field(net[2], InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        root.addView(keychip);
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -106,33 +109,36 @@ public class LauncherActivity extends Activity {
         return e;
     }
 
+    // network.ini keys the start screen edits, in field order.
+    static final String[] NET_KEYS = {"Server", "AccessCode", "Keychip"};
+
     private static String[] readNet(File ini) {
-        String[] out = {"", ""};
+        String[] out = {"", "", ""};
         if (!ini.isFile()) return out;
         try {
             for (String line : Files.readAllLines(ini.toPath(), StandardCharsets.UTF_8)) {
-                String key = key(line);
-                String value = line.substring(line.indexOf('=') + 1).trim();
-                if (key.equals("server")) out[0] = value;
-                else if (key.equals("accesscode")) out[1] = value;
+                int k = netKey(line);
+                if (k >= 0) out[k] = line.substring(line.indexOf('=') + 1).trim();
             }
         } catch (Exception ignored) { }
         return out;
     }
 
-    private static String key(String line) {
+    private static int netKey(String line) {
         int eq = line.indexOf('=');
-        return eq > 0 ? line.substring(0, eq).trim().toLowerCase(Locale.ROOT) : "";
+        String key = eq > 0 ? line.substring(0, eq).trim() : "";
+        for (int i = 0; i < NET_KEYS.length; i++) if (NET_KEYS[i].equalsIgnoreCase(key)) return i;
+        return -1;
     }
 
-    // Replaces Server=/AccessCode= and keeps every other line (Keychip=, comments). No lines left = file removed.
-    static void writeNet(File ini, String server, String accessCode) throws IOException {
+    // Replaces the NET_KEYS lines and keeps every other line (comments etc.). No lines left = file removed.
+    static void writeNet(File ini, String... values) throws IOException {
         List<String> lines = new ArrayList<>();
         if (ini.isFile())
             for (String line : Files.readAllLines(ini.toPath(), StandardCharsets.UTF_8))
-                if (!key(line).equals("server") && !key(line).equals("accesscode")) lines.add(line);
-        if (!server.isEmpty()) lines.add("Server=" + server);
-        if (!accessCode.isEmpty()) lines.add("AccessCode=" + accessCode);
+                if (netKey(line) < 0) lines.add(line);
+        for (int i = 0; i < NET_KEYS.length; i++)
+            if (!values[i].isEmpty()) lines.add(NET_KEYS[i] + "=" + values[i]);
         if (lines.isEmpty()) { ini.delete(); return; }
         Files.write(ini.toPath(), lines, StandardCharsets.UTF_8);
     }
@@ -195,6 +201,12 @@ public class LauncherActivity extends Activity {
             status.setText("Access code must be exactly 20 digits (or empty)");
             return;
         }
+        String chip = keychip.getText().toString().trim().toUpperCase(Locale.ROOT);
+        // Servers match the first 11 characters (segatools' short serial); AquaNet shows 15 as XXXX-XXXXXXXXXXX.
+        if (!chip.isEmpty() && !chip.replace("-", "").matches("[A-Z0-9]{11,15}")) {
+            status.setText("Keychip must be 11-15 letters/digits, e.g. A69E-01A88888888 (or empty)");
+            return;
+        }
         prefs().edit().putString("root", path).apply();
         try (FileOutputStream f = new FileOutputStream(new File(getFilesDir(), "data_root.txt"))) {
             f.write(path.getBytes("UTF-8"));
@@ -203,7 +215,7 @@ public class LauncherActivity extends Activity {
             return;
         }
         try {
-            writeNet(new File(path, NET_INI), host, code);
+            writeNet(new File(path, NET_INI), host, code, chip);
         } catch (Exception e) {
             status.setText("Cannot save " + NET_INI + ": " + e);
             return;
