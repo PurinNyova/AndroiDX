@@ -23,7 +23,7 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 | Video (movies / backgrounds) | ✅ | ✅ | ✅ | original USM files, VP9 decoded by Android MediaCodec |
 | Performance (boot / load times) | Great | Slow | Great | Mono JIT on 32-bit ARMv7 is the bottleneck on the Tab S7; use the IL2CPP build there |
 | Mods (MelonLoader + AquaMai) | ✅ | ❔ | ❌ | Mono only; the mod stack is not deployed on the Tab S7 yet |
-| Network (AquaDX / WorldLink) | ⏳ | ⏳ | ⏳ | |
+| Network (AquaDX / WorldLink) | 🟡 | ❔ | ❔ | ALL.Net login, title server and card login work against a self-hosted AquaDX (see "Online play"); WorldLink not started |
 | Saved records (backup) | ⏳ | ⏳ | ⏳ | |
 
 IL2CPP ARM64 is an ARM64-only build, so it does not run on the x86 emulator; mods do not run in it.
@@ -174,12 +174,24 @@ The first boot takes a couple of minutes on the emulator. Tap the rim zones for 
 
 **Floating menu.** A round button floats on top of the game. Drag it anywhere (it snaps to the nearest side and fades after a few seconds); tap it to open the menu:
 
-- **Cabinet buttons:** TEST, SERVICE and SELECT, held while your finger is down. TEST opens the operator test menu.
+- **Cabinet buttons:** TEST, SERVICE and SELECT, held while your finger is down. TEST opens the operator test menu. CARD taps the card from `network.ini` (online play).
 - **Overlays:** a performance graph (frame times with 60/30 fps lines, FPS, RAM and CPU of the app), a live map of the 34 touch sensors the game sees, and a log viewer (this app's logcat, with an errors-only filter).
 - **Touch:** switch between event touch (every touch sample, with a finger size) and the old once-per-frame reading, and a finger size slider, both live. They start from `TouchEvents` / `TouchRadius` in `port.ini` each launch. With the touch map on, each finger is drawn as a circle the size the game uses.
 - **Performance graph extras:** device temperature (and Android's throttling level, when it reports one) and touch samples per game frame.
 - **Graphics:** tap to cycle the frame rate cap (60 default, 120, 30, or the display's vsync rate), MSAA (4x as the game ships, 2x, off) and render resolution (100/75/50 %). These apply live and are remembered. The render thread (default / multi / single) applies after Restart.
 - **App:** restart the game (long press), keep the screen on (default on), save the full log to `<data folder>/logs/`, and quit (long press).
+
+### Optional: online play (ALL.Net private server)
+
+Put a `network.ini` next to the game's ini file in the data folder:
+
+```ini
+Server=192.168.1.90          ; ALL.Net host (host, host:port or URL); no file = offline, as before
+AccessCode=01234567890123456789 ; 20-digit card number the Card button logs in with
+;Keychip=A69E-01A88888888    ; optional, defaults to this
+```
+
+At boot the port does the ALL.Net PowerOn login and passes the title-server URL to the game, so the network checks go GOOD and game data, events and saves go through the server. Tested against a self-hosted [AquaDX](https://github.com/MewoLab/AquaDX). On the entry screen, tap **CARD** in the floating menu to "touch" your card. It's looked up (and registered on first use) at the server's AimeDB.
 
 ### Optional: tweaks and mods
 

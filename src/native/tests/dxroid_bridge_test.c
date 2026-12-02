@@ -76,6 +76,11 @@ int main(void) {
     CHECK(dxroid_touch_samples() - s0 == 3);
     CHECK(dxroid_radius_view() == 0.02f);                      // radius 2 on a 100-wide screen
 
+    CHECK(dxroid_take_card() == 0);                            // no tap yet
+    dxroid_tap_card(); dxroid_tap_card();
+    CHECK(dxroid_take_card() == 1);                            // taps coalesce into one read
+    CHECK(dxroid_take_card() == 0);                            // consumed
+
     CHECK(dxroid_gfx() == 0);                                  // untouched until the menu sets it
     dxroid_set_gfx(60 | 4 << 8 | 100 << 16);
     CHECK(dxroid_gfx() == (60 | 4 << 8 | 100 << 16));

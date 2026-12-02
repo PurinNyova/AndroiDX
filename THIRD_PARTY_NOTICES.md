@@ -17,6 +17,8 @@ This project is GPL-3.0-only (see `LICENSE`). It contains no SEGA, Unity, CRI or
 |---|---|---|---|
 | [mimiaomc/maimai-linux](https://github.com/mimiaomc/maimai-linux) | `9cd61c76803c9b4c2978564552f5fba195cbe679` | LGPL-2.1 (used here under GPL-3.0 via LGPL §3) | native shims (CRI audio/video, HCA, QR, PreLoad), shader conversion tooling |
 | [kyarameru0/KanadeDX-Oniimai](https://github.com/kyarameru0/KanadeDX-Oniimai) | `888e370fd990bdf1a1fc5ed7895bcec98bcd293b` | GPL-3.0-only | input latch, Aime flow, display geometry, Oniimai USB controller support |
+| [MewoLab/AquaDX](https://github.com/MewoLab/AquaDX) | `5bfc8bb` | CC BY-NC-SA 4.0 | protocol reference only: ALL.Net PowerOn (`sega/allnet/AllNet.kt`) and AimeDB packets (`sega/aimedb/`) that `src/AMDaemonFake/AllnetClient.cs` speaks; no code copied. Also the local test server. |
+| [MuNET-OSS/AquaMai](https://github.com/MuNET-OSS/AquaMai) | `681f681` | Apache-2.0 | behaviour reference for ILPatcher patch `j` (`FixCheckAuth`, Cake hash / pinning bypass); no code copied |
 
 ## Runtime-deployed third-party binaries (copied from the user's own install by `tools/deploy_mod_stack.ps1`; never committed)
 

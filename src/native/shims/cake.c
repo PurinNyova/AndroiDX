@@ -24,9 +24,11 @@ EXPORT int32_t GetEncryptedSize(int32_t inSize) { return inSize; }
 EXPORT int32_t Encrypt(const uint8_t* in, uint8_t* out, int32_t size, int32_t* outSize) { return copy_through(in, out, size, outSize); }
 // bool Decrypt(byte[] inData, byte[] outData, int inSize, ref int outSize)
 EXPORT int32_t Decrypt(const uint8_t* in, uint8_t* out, int32_t size, int32_t* outSize) { return copy_through(in, out, size, outSize); }
-// IntPtr GetHttpEncryptHeader() / GetHttpEncryptVersion(): read back as C strings; "" avoids null derefs.
-EXPORT const char* GetHttpEncryptHeader(void) { return ""; }
-EXPORT const char* GetHttpEncryptVersion(void) { return ""; }
+// IntPtr GetHttpEncryptHeader() / GetHttpEncryptVersion(): the game adds this as a request header on every call,
+// so the name must be non-empty (WebHeaderCollection.Add("", ..) throws). Same strings as the original Cake.dll;
+// AquaDX only reads it to look up encryption keys and falls back to the URL version when there are none.
+EXPORT const char* GetHttpEncryptHeader(void) { return "Mai-Encoding"; }
+EXPORT const char* GetHttpEncryptVersion(void) { return "1.55"; }
 // bool CheckServerParameter(byte[] inData, byte[] compare)
 EXPORT int32_t CheckServerParameter(const uint8_t* in, const uint8_t* compare) { (void)in; (void)compare; return 1; }
 // int GetObfuscatorLength(byte[] inData, int length)

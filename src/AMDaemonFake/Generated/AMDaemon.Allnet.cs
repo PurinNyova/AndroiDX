@@ -266,67 +266,6 @@ namespace AMDaemon.Allnet
     }
     public static partial class Auth
     {
-        public static readonly global::System.Int32 LocationNicknamePartCount;
-        public static readonly global::System.Int32 MaxLocationNameLength;
-        public static readonly global::System.Int32 MaxLocationNicknamePartLength;
-        public static readonly global::System.Int32 MaxRegionNamePartLength;
-        public static readonly global::System.Int32 RegionNamePartCount;
-        public static global::System.String AuthData
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.AuthData"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public static global::System.DateTime AuthTime
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.AuthTime"); return global::AMDaemonFake.Defaults.Of<global::System.DateTime>(); }
-        }
-        public static global::System.String CountryCode
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.CountryCode"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public static global::System.String GameServerHost
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.GameServerHost"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public static global::System.String GameServerUri
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.GameServerUri"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public static global::System.Boolean IsAvailable
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.IsAvailable"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public static global::System.Boolean IsDevelop
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.IsDevelop"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public static global::System.Boolean IsGood
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.IsGood"); return global::AMDaemonFake.Defaults.Of<global::System.Boolean>(); }
-        }
-        public static global::AMDaemon.Allnet.LineType LineType
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.LineType"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.Allnet.LineType>(); }
-        }
-        public static global::System.UInt32 LocationId
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.LocationId"); return global::AMDaemonFake.Defaults.Of<global::System.UInt32>(); }
-        }
-        public static global::System.String LocationName
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.LocationName"); return global::AMDaemonFake.Defaults.Of<global::System.String>(); }
-        }
-        public static global::AMDaemon.LazyCollection<global::System.String> LocationNicknames
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.LocationNicknames"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.LazyCollection<global::System.String>>(); }
-        }
-        public static global::System.Int32 RegionCode
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.RegionCode"); return global::AMDaemonFake.Defaults.Of<global::System.Int32>(); }
-        }
-        public static global::AMDaemon.LazyCollection<global::System.String> RegionNames
-        {
-            get { global::AMDaemonFake.Trace.Call("AMDaemon.Allnet.Auth.RegionNames"); return global::AMDaemonFake.Defaults.Of<global::AMDaemon.LazyCollection<global::System.String>>(); }
-        }
     }
     public enum LineType : int
     {

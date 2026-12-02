@@ -206,6 +206,8 @@ internal static class Program
             xmlSites[0].Operand = cs.MainModule.ImportReference(portXml.Methods.Single(m => m.Name == "Serializer"));
             Console.WriteLine($"{AssemblyCSharp}: DataManager::Deserialize XmlSerializer -> PortXml.Serializer (cached per type)");
 
+            PatchNetwork(cs.MainModule);
+
             NormalizePe(cs.MainModule);
             Write(cs, outDir);
             Console.WriteLine($"{AssemblyCSharp}: written as AnyCPU IL-only");
@@ -231,6 +233,39 @@ internal static class Program
             File.Copy(portRuntimePath, portDest, true);
         Console.WriteLine($"copied {portName} -> {outDir}");
     }
+
+    // j. Private-server networking (what AquaMai's FixCheckAuth / Cake hash bypass / restoreCertificateValidation do).
+    // Encryption needs nothing here: libCake.so's Encrypt/Decrypt/Obfuscator are identity transforms.
+    private static void PatchNetwork(ModuleDefinition module)
+    {
+        // CheckAuth_Proc: ServerUri = "https://" + Auth.GameServerUri. ALL.Net servers hand out full URLs
+        // ("http://host/g/SDEZ/1.65/") and the AMDaemon fake passes them through, so use the URI as-is.
+        var checkAuth = module.GetType("Manager.OperationManager").Methods.Single(m => m.Name == "CheckAuth_Proc");
+        var concat = SchemeConcatSites(checkAuth);
+        Expect(concat.Count, 1, "OperationManager::CheckAuth_Proc \"https://\" + GameServerUri sites");
+        var https = concat[0].Previous.Previous;
+        https.OpCode = OpCodes.Nop; https.Operand = null;
+        concat[0].OpCode = OpCodes.Nop; concat[0].Operand = null;
+
+        // NetHttpClient.Create blanks the URL unless Plugins/Cake.dll hashes to the shipped value (ours is libCake.so),
+        // then pins the server certificate. Skip the hash check and keep the platform's normal TLS validation.
+        var create = module.GetType("Net.NetHttpClient").Methods.Single(m => m.Name == "Create");
+        var trueDll = create.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldsfld && i.Operand is FieldReference f
+            && f.Name == "isTrueDll" && i.Next.OpCode == OpCodes.Brtrue_S).ToList();
+        Expect(trueDll.Count, 1, "NetHttpClient::Create isTrueDll url-blanking check sites");
+        trueDll[0].OpCode = OpCodes.Ldc_I4_1; trueDll[0].Operand = null;
+        var pin = create.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldftn && i.Operand is MethodReference r && r.Name == "CheckServerHash").ToList();
+        Expect(pin.Count, 1, "NetHttpClient::Create CheckServerHash pinning sites");
+        // ldnull; ldftn CheckServerHash; newobj Callback  ->  ldnull; nop; nop  (sets the callback to null)
+        pin[0].OpCode = OpCodes.Nop; pin[0].Operand = null;
+        pin[0].Next.OpCode = OpCodes.Nop; pin[0].Next.Operand = null;
+        Console.WriteLine($"{AssemblyCSharp}: network: CheckAuth keeps server URI scheme; Cake hash check and cert pinning off");
+    }
+
+    private static List<Instruction> SchemeConcatSites(MethodDefinition checkAuth) =>
+        checkAuth.Body.Instructions.Where(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference r
+            && r.Name == "Concat" && i.Previous?.Operand is MethodReference p && p.Name == "get_GameServerUri"
+            && i.Previous.Previous?.OpCode == OpCodes.Ldstr && (string)i.Previous.Previous.Operand == "https://").ToList();
 
     private static AssemblyDefinition Load(string path, IAssemblyResolver resolver)
     {
@@ -464,6 +499,16 @@ internal static class Program
                 Expect(XmlSerializerSites(module, OpCodes.Newobj).Count, 0, "DataManager::Deserialize remaining new XmlSerializer(Type)");
                 Expect(XmlSerializerSites(module, OpCodes.Call).Count, 1, "DataManager::Deserialize PortXml.Serializer sites");
 
+                var checkAuth = module.GetType("Manager.OperationManager").Methods.Single(m => m.Name == "CheckAuth_Proc");
+                if (checkAuth.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldstr && (string)i.Operand == "https://"))
+                    throw new InvalidOperationException("OperationManager::CheckAuth_Proc still prepends https://");
+                Expect(SchemeConcatSites(checkAuth).Count, 0, "CheckAuth_Proc remaining \"https://\" + GameServerUri sites");
+                var create = module.GetType("Net.NetHttpClient").Methods.Single(m => m.Name == "Create");
+                if (create.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldsfld && i.Operand is FieldReference f && f.Name == "isTrueDll"))
+                    throw new InvalidOperationException("NetHttpClient::Create still checks isTrueDll");
+                if (create.Body.Instructions.Any(i => i.Operand is MethodReference r && r.Name == "CheckServerHash"))
+                    throw new InvalidOperationException("NetHttpClient::Create still pins certificates (CheckServerHash)");
+
                 var awake = module.GetType("Main.GameMainObject")?.Methods.SingleOrDefault(m => m.Name == "Awake");
                 string logState = "unknown";
                 if (awake != null)
@@ -473,7 +518,7 @@ internal static class Program
                     else if (awake.Body.Instructions.Any(i => i.OpCode == OpCodes.Ldc_I4_0 && i.Next?.Operand is MethodReference r && r.Name == "set_logEnabled"))
                         logState = "default";
                 }
-                lines.Add($"Checks {AssemblyCSharp}: Config.Init/AfterConfig/!clear, MaintenanceTimer=ret, PortInput.Update/GetKey, ConfirmEntry skip lambdas off, JvsSwitch invert off, unity.log={logState}");
+                lines.Add($"Checks {AssemblyCSharp}: Config.Init/AfterConfig/!clear, MaintenanceTimer=ret, PortInput.Update/GetKey, ConfirmEntry skip lambdas off, JvsSwitch invert off, network (server URI as-is, no Cake hash, no pinning), unity.log={logState}");
             }
             else if (name == AssemblyCSharpFirstpass)
             {
