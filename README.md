@@ -28,6 +28,24 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 
 IL2CPP ARM64 is an ARM64-only build, so it does not run on the x86 emulator; mods do not run in it.
 
+## Build kit (releases)
+
+Releases are **build kits**, not APKs. An APK holds the game's code and assets, so you build your own from your own copy, and nothing of the game is ever uploaded. Each release names the base game it targets (currently **1.65 JAP**); the patches only fit that build, and `ILPatcher --verify` stops the build if yours differs.
+
+1. Download the release's source zip (or clone at its tag).
+2. Set up the toolchain: "What you need" and "Fetch the toolchain" below (steps 1 and 2, plus the IL2CPP tools for ARM64).
+3. Build every APK in one go:
+   ```powershell
+   pwsh -File tools\build_all.ps1 -Package "<path to your game>\Package"            # or -Targets arm64
+   ```
+4. Install the APK for your device, then add the game data (step 6).
+
+| APK | For |
+|---|---|
+| `dxroid-arm64.apk` (IL2CPP) | almost every phone or tablet from ~2017 on; fastest, no mods |
+| `dxroid-armv7.apk` (Mono) | older 32-bit devices; supports mods |
+| `dxroid-x86.apk` (Mono) | the MuMu emulator |
+
 ## Install with an agent
 
 The build is a long chain of Windows tools, so the easiest route is to let an AI coding agent (Claude Code, OpenCode, Codex, Cursor and so on) work through the manual steps below for you. Clone the repo, open the agent in the repo folder, and paste this prompt with your paths filled in:
