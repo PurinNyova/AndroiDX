@@ -6,11 +6,14 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -145,41 +148,47 @@ final class Overlay extends FrameLayout {
     private ScrollView buildMenu() {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(px(16), px(12), px(16), px(12));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(235, 24, 24, 32));
-        bg.setCornerRadius(px(18));
-        col.setBackground(bg);
+        col.setPadding(px(18), px(16), px(18), px(16));
 
-        col.addView(label("DXRoid", 20, Color.WHITE));
-        col.addView(label(backend() + "  |  " + dataRoot(), 11, Color.LTGRAY));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(new Kawaii.Mark(act, false), new LinearLayout.LayoutParams(px(40), px(40)));
+        LinearLayout titles = new LinearLayout(act);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(px(12), 0, 0, 0);
+        TextView title = label("DXRoid", 22, Kawaii.PINK_DEEP);
+        title.setTypeface(Kawaii.BLACK);
+        titles.addView(title);
+        titles.addView(label(backend() + "  |  " + dataRoot(), 11, Kawaii.PLUM_SOFT));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+        col.addView(head);
 
-        col.addView(section("Cabinet buttons (hold = held on the cabinet)"));
+        col.addView(section("\u2605", "Cabinet buttons"));
+        col.addView(note("Hold = held on the cabinet"));
         LinearLayout cab = row();
-        cab.addView(holdButton("TEST", Bridge.TEST));
-        cab.addView(holdButton("SERVICE", Bridge.SERVICE));
-        cab.addView(holdButton("SELECT", Bridge.SELECT));
-        cab.addView(smallButton("CARD", v -> { if (Bridge.OK) { Bridge.tapCard(); toast("Card tapped"); } }));
+        cab.addView(holdButton("TEST", Kawaii.PINK, Bridge.TEST));
+        cab.addView(holdButton("SERVICE", Kawaii.LAVENDER, Bridge.SERVICE));
+        cab.addView(holdButton("SELECT", Kawaii.SKY, Bridge.SELECT));
+        cab.addView(smallButton("CARD", Kawaii.MINT, v -> { if (Bridge.OK) { Bridge.tapCard(); toast("Card tapped"); } }));
         col.addView(cab);
-        if (!Bridge.OK) col.addView(label("libdxroid.so missing: buttons and graphs are disabled", 11, Color.rgb(255, 120, 120)));
+        if (!Bridge.OK) col.addView(label("libdxroid.so missing: buttons and graphs are disabled", 11, Kawaii.RED));
 
-        col.addView(section("Overlays"));
+        col.addView(section("\u2661", "Overlays"));
         col.addView(toggle("Performance graph", "perf"));
         col.addView(toggle("Touch sensors", "touch"));
         col.addView(toggle("Log viewer", "logs"));
 
-        col.addView(section("Touch"));
-        touchMode = new Switch(act);
-        touchMode.setText("Touch mode: Event");
-        touchMode.setTextColor(Color.WHITE);
+        col.addView(section("\u273F", "Touch"));
+        touchMode = Kawaii.toggle(act, "Touch mode: Event");
         touchMode.setOnCheckedChangeListener((b, on) -> {
             touchMode.setText(on ? "Touch mode: Event" : "Touch mode: Per-frame");
             if (!syncing) Bridge.setTouchMode(on);
         });
         col.addView(touchMode);
-        radiusLabel = label("", 13, Color.WHITE);
+        radiusLabel = label("", 13, Kawaii.PLUM);
         col.addView(radiusLabel);
         radius = new SeekBar(act);
+        Kawaii.tint(radius);
         radius.setMax(100); // thousandths of the panel width, same clamp as port.ini's TouchRadius (0..0.1)
         radius.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
@@ -191,7 +200,7 @@ final class Overlay extends FrameLayout {
         });
         col.addView(radius);
 
-        col.addView(section("Graphics"));
+        col.addView(section("\u2726", "Graphics"));
         LinearLayout gfx = row();
         gfx.addView(cycle("gfxFps", 60, new int[] {60, 120, 30, 0}, v -> v == 0 ? "FPS: vsync" : "FPS: " + v, this::pushGfx));
         gfx.addView(cycle("gfxMsaa", 4, new int[] {4, 2, 0}, v -> v == 0 ? "MSAA: off" : "MSAA: " + v + "x", this::pushGfx));
@@ -201,26 +210,28 @@ final class Overlay extends FrameLayout {
         thr.addView(cycle("gfxThread", 0, new int[] {0, 1, 2}, v -> "Render thread: " + THREAD_NAMES[v] + " (restart)", () -> toast("Applies after Restart")));
         col.addView(thr);
 
-        col.addView(section("App"));
-        Switch screen = new Switch(act);
-        screen.setText("Keep screen on");
-        screen.setTextColor(Color.WHITE);
+        col.addView(section("\u266A", "App"));
+        Switch screen = Kawaii.toggle(act, "Keep screen on");
         screen.setChecked(prefs().getBoolean("keepScreenOn", true));
         screen.setOnCheckedChangeListener((b, on) -> { prefs().edit().putBoolean("keepScreenOn", on).apply(); act.keepScreenOn(on); });
         col.addView(screen);
         LinearLayout app = row();
-        app.addView(smallButton("Save log", v -> saveLog()));
-        Button quit = smallButton("Quit (hold)", v -> toast("Hold to quit"));
+        app.addView(chip("Save log", v -> saveLog()));
+        Button quit = smallButton("Quit (hold)", Kawaii.RED, v -> toast("Hold to quit"));
         quit.setOnLongClickListener(v -> { act.finishAffinity(); Process.killProcess(Process.myPid()); return true; });
         app.addView(quit);
-        Button restart = smallButton("Restart (hold)", v -> toast("Hold to restart the game"));
+        Button restart = smallButton("Restart (hold)", Kawaii.PEACH, v -> toast("Hold to restart the game"));
         restart.setOnLongClickListener(v -> { act.restart(); return true; });
         app.addView(restart);
-        app.addView(smallButton("Close", v -> showMenu(false)));
+        app.addView(chip("Close", v -> showMenu(false)));
         col.addView(app);
 
         ScrollView sv = new ScrollView(act);
         sv.addView(col);
+        sv.setBackground(Kawaii.round(0xF7FFFFFF, px(28), px(2), Kawaii.PINK_SOFT));
+        sv.setClipToOutline(true);
+        sv.setElevation(px(10));
+        Kawaii.shadow(sv, Kawaii.PINK);
         sv.setClickable(true); // taps on the menu never reach the game
         return sv;
     }
@@ -243,8 +254,19 @@ final class Overlay extends FrameLayout {
             radius.setEnabled(r >= 0);
             if (r < 0) radiusLabel.setText("Finger size: (starts with the game)");
         }
-        menu.setVisibility(on ? VISIBLE : GONE);
+        menu.animate().cancel();
+        if (on) {
+            menu.setVisibility(VISIBLE);
+            menu.setAlpha(0f);
+            menu.setScaleX(0.85f);
+            menu.setScaleY(0.85f);
+            menu.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(new OvershootInterpolator(1.6f));
+        } else if (menu.getVisibility() == VISIBLE) {
+            menu.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(160).setInterpolator(new AccelerateInterpolator())
+                .withEndAction(() -> menu.setVisibility(GONE));
+        }
         fab.wake();
+        fab.invalidate();
     }
 
     static final String[] THREAD_NAMES = {"default", "multi", "single"};
@@ -253,7 +275,7 @@ final class Overlay extends FrameLayout {
 
     /** A button that steps through values on each tap, saved in prefs under key. */
     private Button cycle(String key, int def, int[] values, Label label, Runnable changed) {
-        Button b = smallButton(label.of(prefs().getInt(key, def)), null);
+        Button b = chip(label.of(prefs().getInt(key, def)), null);
         b.setOnClickListener(v -> {
             int cur = prefs().getInt(key, def), i = 0;
             while (i < values.length && values[i] != cur) i++;
@@ -272,8 +294,8 @@ final class Overlay extends FrameLayout {
         Bridge.setGfx(p.getInt("gfxFps", 60) | p.getInt("gfxMsaa", 4) << 8 | p.getInt("gfxRes", 100) << 16);
     }
 
-    private Button holdButton(String text, int bits) {
-        Button b = smallButton(text, null);
+    private Button holdButton(String text, int color, int bits) {
+        Button b = smallButton(text, color, null);
         b.setEnabled(Bridge.OK);
         b.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
@@ -285,9 +307,7 @@ final class Overlay extends FrameLayout {
     }
 
     private Switch toggle(String text, String key) {
-        Switch s = new Switch(act);
-        s.setText(text);
-        s.setTextColor(Color.WHITE);
+        Switch s = Kawaii.toggle(act, text);
         s.setEnabled(Bridge.OK || key.equals("logs"));
         s.setChecked(prefs().getBoolean(key, false));
         s.setOnCheckedChangeListener((b, on) -> setShown(key, on));
@@ -506,12 +526,11 @@ final class Overlay extends FrameLayout {
         protected void onDraw(Canvas c) {
             float r = getWidth() / 2f;
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb(170, 20, 20, 20));
+            p.setColor(0x55FFB3D4);
             c.drawCircle(r, r, r, p);
-            p.setColor(Color.argb(90, 255, 255, 255));
-            c.drawCircle(r, r, r * 0.62f, p);
-            p.setColor(Color.argb(200, 255, 255, 255));
-            c.drawCircle(r, r, r * 0.42f, p);
+            boolean open = menu.getVisibility() == VISIBLE;
+            Kawaii.drawMark(c, p, r, r, r * 0.86f, open ? SystemClock.uptimeMillis() % 12000 * 0.03f : 0);
+            if (open) postInvalidateOnAnimation(); // dots spin while the menu is open
         }
 
         @Override
@@ -561,15 +580,15 @@ final class Overlay extends FrameLayout {
     private final class PerfHud extends View {
         private static final int N = 120;
         private final float[] frames = new float[240];
-        private final Paint bar = new Paint(), line = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int count, lastTotal, lastSamples, lastSampleFrames;
         private long lastTotalChange, lastProcMs, lastCpuTicks;
         private String header = "waiting for game frames...", mem = "", cpu = "", heat = "", touch = "";
 
         PerfHud(Context c) {
             super(c);
-            setBackgroundColor(Color.argb(160, 0, 0, 0));
-            text.setColor(Color.WHITE);
+            setBackground(Kawaii.round(Kawaii.NIGHT, px(18)));
+            text.setColor(0xFFFFE6F1);
             text.setTextSize(px(11));
             text.setTypeface(Typeface.MONOSPACE);
             line.setStrokeWidth(Math.max(1, px(1)));
@@ -620,24 +639,26 @@ final class Overlay extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas c) {
-            float pad = px(6), top = px(50), w = getWidth() - 2 * pad, h = getHeight() - top - pad;
-            c.drawText(header, pad, px(14), text);
-            c.drawText(mem + "   " + cpu + "   " + heat, pad, px(29), text);
-            c.drawText(touch, pad, px(43), text);
+            float pad = px(10), top = px(54), w = getWidth() - 2 * pad, h = getHeight() - top - pad;
+            text.setColor(Kawaii.PINK_SOFT);
+            c.drawText(header, pad, px(18), text);
+            text.setColor(0xFFFFE6F1);
+            c.drawText(mem + "   " + cpu + "   " + heat, pad, px(33), text);
+            c.drawText(touch, pad, px(47), text);
             // 50 ms = full height; guide lines at 60 fps and 30 fps.
-            line.setColor(Color.argb(120, 120, 255, 120));
+            line.setColor(0x66FF5FA2);
             float y60 = top + h - h * 16.7f / 50f, y30 = top + h - h * 33.3f / 50f;
             c.drawLine(pad, y60, pad + w, y60, line);
-            line.setColor(Color.argb(120, 255, 200, 80));
+            line.setColor(0x66A98BFF);
             c.drawLine(pad, y30, pad + w, y30, line);
             int n = Math.min(N, count);
-            float bw = w / N;
+            float bw = w / N, br = Math.max(0.5f, (bw - 1) / 2);
             for (int i = 0; i < n; i++) {
                 float ms = frames[count - n + i];
-                bar.setColor(ms <= 17.5f ? Color.rgb(90, 220, 110) : ms <= 34f ? Color.rgb(250, 200, 70) : Color.rgb(250, 80, 80));
+                bar.setColor(ms <= 17.5f ? Kawaii.MINT : ms <= 34f ? Kawaii.PEACH : Kawaii.RED);
                 float bh = Math.min(h, h * ms / 50f);
                 float x = pad + (N - n + i) * bw;
-                c.drawRect(x, top + h - bh, x + Math.max(1, bw - 1), top + h, bar);
+                c.drawRoundRect(x, top + h - bh, x + Math.max(1, bw - 1), top + h, br, br, bar);
             }
         }
     }
@@ -645,7 +666,7 @@ final class Overlay extends FrameLayout {
     // ---- finger circles: where each finger is and how big the game treats it (shown with the touch map) ----
 
     private final class Fingers extends View {
-        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float[] xs = new float[10], ys = new float[10];
         private int n;
 
@@ -653,8 +674,9 @@ final class Overlay extends FrameLayout {
             super(c);
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(Math.max(2, px(2)));
-            ring.setColor(Color.argb(220, 80, 220, 255));
-            dot.setColor(Color.argb(220, 255, 255, 255));
+            ring.setColor(0xDCFF5FA2);
+            dot.setColor(Color.WHITE);
+            fill.setColor(0x26FF5FA2);
         }
 
         void set(MotionEvent e) {
@@ -672,6 +694,7 @@ final class Overlay extends FrameLayout {
         protected void onDraw(Canvas c) {
             float r = Math.max(px(2), Bridge.radiusView() * getWidth()); // same circle the native hit test uses
             for (int i = 0; i < n; i++) {
+                c.drawCircle(xs[i], ys[i], r, fill);
                 c.drawCircle(xs[i], ys[i], r, ring);
                 c.drawCircle(xs[i], ys[i], px(2), dot);
             }
@@ -685,17 +708,65 @@ final class Overlay extends FrameLayout {
     // ---- touch sensor map ----
 
     private final class TouchMap extends View {
-        private final Paint on = new Paint(), off = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint on = new Paint(Paint.ANTI_ALIAS_FLAG), off = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path[] shapes = new Path[34];
+        private final float[] labelXY = new float[68];
         private long mask, shown = -1;
 
         TouchMap(Context c) {
             super(c);
-            setBackgroundColor(Color.argb(160, 0, 0, 0));
-            on.setColor(Color.rgb(255, 170, 40));
-            off.setColor(Color.argb(90, 255, 255, 255));
+            setBackground(Kawaii.oval(Kawaii.NIGHT));
+            on.setColor(Kawaii.PINK);
+            off.setColor(0x33FFFFFF);
             text.setColor(Color.WHITE);
-            text.setTextSize(px(9));
+            text.setTextSize(px(8));
             text.setTextAlign(Paint.Align.CENTER);
+        }
+
+        // Round cabinet layout, angles clockwise from 12 o'clock: A/B segments centred on 22.5 + 45i, D/E on 45i,
+        // C split into halves. Bit order is the game's: A1 = 0 .. A8 = 7, B 8-15, C1 16, C2 17, D 18-25, E 26-33.
+        // shortcut: angles and the C1/C2 sides are from memory of the cabinet, not the game's sensor data; labels let you check.
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            float cx = w / 2f, cy = h / 2f, R = Math.min(w, h) / 2f - px(4), gap = 3;
+            for (int i = 0; i < 8; i++) {
+                float a = 22.5f + 45 * i;
+                shapes[i] = sector(cx, cy, R * 0.66f, R, a - 22.5f + gap * 2, 45 - gap * 4);
+                shapes[8 + i] = sector(cx, cy, R * 0.22f, R * 0.46f, a - 22.5f + gap, 45 - gap * 2);
+                shapes[18 + i] = circleAt(cx, cy, R * 0.86f, 45 * i, R * 0.085f);
+                shapes[26 + i] = circleAt(cx, cy, R * 0.56f, 45 * i, R * 0.085f);
+                at(i, cx, cy, R * 0.83f, a);
+                at(8 + i, cx, cy, R * 0.35f, a);
+                at(18 + i, cx, cy, R * 0.86f, 45 * i);
+                at(26 + i, cx, cy, R * 0.56f, 45 * i);
+            }
+            shapes[16] = sector(cx, cy, 0, R * 0.19f, 0 + gap, 180 - gap * 2);
+            shapes[17] = sector(cx, cy, 0, R * 0.19f, 180 + gap, 180 - gap * 2);
+            at(16, cx, cy, R * 0.09f, 90);
+            at(17, cx, cy, R * 0.09f, 270);
+        }
+
+        private Path sector(float cx, float cy, float r0, float r1, float startClock, float sweep) {
+            Path p = new Path();
+            float start = startClock - 90; // Android arcs start at 3 o'clock
+            p.arcTo(new RectF(cx - r1, cy - r1, cx + r1, cy + r1), start, sweep, true);
+            if (r0 > 0) p.arcTo(new RectF(cx - r0, cy - r0, cx + r0, cy + r0), start + sweep, -sweep);
+            else p.lineTo(cx, cy);
+            p.close();
+            return p;
+        }
+
+        private Path circleAt(float cx, float cy, float r, float clock, float size) {
+            Path p = new Path();
+            double a = Math.toRadians(clock);
+            p.addCircle(cx + (float) Math.sin(a) * r, cy - (float) Math.cos(a) * r, size, Path.Direction.CW);
+            return p;
+        }
+
+        private void at(int bit, float cx, float cy, float r, float clock) {
+            double a = Math.toRadians(clock);
+            labelXY[bit * 2] = cx + (float) Math.sin(a) * r;
+            labelXY[bit * 2 + 1] = cy - (float) Math.cos(a) * r + px(3);
         }
 
         void update() {
@@ -705,17 +776,11 @@ final class Overlay extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas c) {
-            // Rows A, B, C, D, E as the game numbers them: A1 = bit 0 .. E8 = bit 33 (C has two sensors).
-            String[] rows = {"A", "B", "C", "D", "E"};
-            int[] counts = {8, 8, 2, 8, 8};
-            float pad = px(6), cell = (getWidth() - 2 * pad) / 8f, rh = (getHeight() - 2 * pad) / 5f;
-            int bit = 0;
-            for (int r = 0; r < 5; r++) {
-                for (int i = 0; i < counts[r]; i++, bit++) {
-                    float x = pad + i * cell, y = pad + r * rh;
-                    c.drawRect(x + 1, y + 1, x + cell - 1, y + rh - 1, ((mask >> bit) & 1) != 0 ? on : off);
-                    c.drawText(rows[r] + (i + 1), x + cell / 2, y + rh / 2 + px(3), text);
-                }
+            if (shapes[0] == null) return;
+            for (int bit = 0; bit < 34; bit++) {
+                c.drawPath(shapes[bit], ((mask >> bit) & 1) != 0 ? on : off);
+                String name = bit < 8 ? "A" + (bit + 1) : bit < 16 ? "B" + (bit - 7) : bit < 18 ? "C" + (bit - 15) : bit < 26 ? "D" + (bit - 17) : "E" + (bit - 25);
+                c.drawText(name, labelXY[bit * 2], labelXY[bit * 2 + 1], text);
             }
         }
     }
