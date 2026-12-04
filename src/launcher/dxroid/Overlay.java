@@ -15,6 +15,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -22,7 +24,6 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -55,6 +56,8 @@ final class Overlay extends FrameLayout {
     private final LinearLayout logPanel;
     private final TextView logText;
     private final ScrollView logScroll;
+    private final TextView bubble;
+    private final Runnable hideBubble = this::fadeBubble;
     private boolean logErrorsOnly, logBusy, ticking, stopped;
     private long lastLogMs;
 
@@ -66,26 +69,37 @@ final class Overlay extends FrameLayout {
         fingers = new Fingers(act);
         addView(fingers, new LayoutParams(-1, -1));
         perf = new PerfHud(act);
-        addView(perf, new LayoutParams(px(260), px(132), Gravity.TOP | Gravity.LEFT));
+        addView(perf, margins(new LayoutParams(px(260), px(136), Gravity.TOP | Gravity.LEFT), 8));
         touchMap = new TouchMap(act);
-        addView(touchMap, new LayoutParams(px(232), px(118), Gravity.TOP | Gravity.RIGHT));
+        addView(touchMap, margins(new LayoutParams(px(168), px(168), Gravity.TOP | Gravity.RIGHT), 8));
 
         logText = new TextView(act);
         logText.setTypeface(Typeface.MONOSPACE);
         logText.setTextSize(9);
-        logText.setTextColor(Color.rgb(220, 220, 220));
+        logText.setTextColor(0xFFFFE6F1);
         logText.setTextIsSelectable(false);
+        logText.setPadding(px(12), px(4), px(12), px(12));
         logScroll = new ScrollView(act);
         logScroll.addView(logText);
         logPanel = new LinearLayout(act);
         logPanel.setOrientation(LinearLayout.VERTICAL);
-        logPanel.setBackgroundColor(Color.argb(215, 0, 0, 0));
+        GradientDrawable logBg = new GradientDrawable();
+        logBg.setColor(0xEB3A1530);
+        float r = px(22);
+        logBg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+        logBg.setStroke(Math.max(1, px(1.5f)), 0x99FF5FA2);
+        logPanel.setBackground(logBg);
         logPanel.setClickable(true);
+        TextView logTitle = Kawaii.text(act, "\u266A  Log", 15, Kawaii.PINK_SOFT, false);
+        logTitle.setTypeface(Kawaii.BLACK);
+        logTitle.setPadding(px(14), px(10), 0, 0);
+        logPanel.addView(logTitle);
         LinearLayout logBar = row();
-        logBar.addView(smallButton("Refresh", v -> refreshLog(true)));
-        logBar.addView(smallButton("Errors only", v -> { logErrorsOnly = !logErrorsOnly; ((Button) v).setText(logErrorsOnly ? "All lines" : "Errors only"); refreshLog(true); }));
-        logBar.addView(smallButton("Save", v -> saveLog()));
-        logBar.addView(smallButton("Close", v -> setShown("logs", false)));
+        logBar.setPadding(px(8), px(6), px(8), px(6));
+        logBar.addView(chip("Refresh", v -> refreshLog(true)));
+        logBar.addView(chip("Errors only", v -> { logErrorsOnly = !logErrorsOnly; ((Button) v).setText(logErrorsOnly ? "All lines" : "Errors only"); refreshLog(true); }));
+        logBar.addView(chip("Save", v -> saveLog()));
+        logBar.addView(chip("Close", v -> setShown("logs", false)));
         logPanel.addView(logBar);
         logPanel.addView(logScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         addView(logPanel, new LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -93,10 +107,23 @@ final class Overlay extends FrameLayout {
 
         menu = buildMenu();
         menu.setVisibility(GONE);
-        addView(menu, new LayoutParams(px(340), -2, Gravity.CENTER));
+        addView(menu, margins(new LayoutParams(px(352), -2, Gravity.CENTER), 12));
+
+        // Not clickable, so touches pass through it to the game.
+        bubble = Kawaii.text(act, "", 13, Color.WHITE, true);
+        bubble.setGravity(Gravity.CENTER);
+        bubble.setMaxWidth(px(320));
+        bubble.setPadding(px(18), px(10), px(18), px(10));
+        bubble.setBackground(Kawaii.glossy(Kawaii.PINK, px(50)));
+        bubble.setElevation(px(6));
+        Kawaii.shadow(bubble, Kawaii.PINK_DEEP);
+        bubble.setVisibility(GONE);
+        LayoutParams blp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        blp.topMargin = px(28);
+        addView(bubble, blp);
 
         fab = new Fab(act);
-        addView(fab, new LayoutParams(px(56), px(56)));
+        addView(fab, new LayoutParams(px(60), px(60)));
 
         applyShown();
         pushGfx();
@@ -107,6 +134,11 @@ final class Overlay extends FrameLayout {
     void stop() { stopped = true; ui.removeCallbacksAndMessages(null); }
 
     private int px(float v) { return Math.round(v * dp); }
+
+    private <T extends MarginLayoutParams> T margins(T lp, int dpAll) {
+        lp.setMargins(px(dpAll), px(dpAll), px(dpAll), px(dpAll));
+        return lp;
+    }
 
     // ---- menu ----
 
@@ -371,7 +403,28 @@ final class Overlay extends FrameLayout {
 
     // ---- small widgets ----
 
-    private void toast(String s) { Toast.makeText(act, s, Toast.LENGTH_LONG).show(); }
+    /** A pink bubble near the top that pops in and fades out after a few seconds; replaces plain toasts. */
+    private void toast(String s) {
+        if (stopped) return;
+        bubble.setText(s);
+        bubble.animate().cancel();
+        if (bubble.getVisibility() != VISIBLE) {
+            bubble.setVisibility(VISIBLE);
+            bubble.setAlpha(0f);
+            bubble.setScaleX(0.6f);
+            bubble.setScaleY(0.6f);
+            bubble.setTranslationY(-px(12));
+        }
+        bubble.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(320)
+            .setInterpolator(new OvershootInterpolator(2.2f));
+        ui.removeCallbacks(hideBubble);
+        ui.postDelayed(hideBubble, 3000);
+    }
+
+    private void fadeBubble() {
+        bubble.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setDuration(250).setInterpolator(new AccelerateInterpolator())
+            .withEndAction(() -> bubble.setVisibility(GONE));
+    }
 
     private LinearLayout row() {
         LinearLayout r = new LinearLayout(act);
@@ -380,26 +433,37 @@ final class Overlay extends FrameLayout {
     }
 
     private TextView label(String s, int sp, int color) {
-        TextView t = new TextView(act);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(color);
+        return Kawaii.text(act, s, sp, color, false);
+    }
+
+    private TextView section(String icon, String s) {
+        TextView t = Kawaii.text(act, icon + "  " + s, 13, Kawaii.PINK_DEEP, false);
+        t.setTypeface(Kawaii.BLACK);
+        t.setPadding(px(4), px(16), 0, px(6));
         return t;
     }
 
-    private TextView section(String s) {
-        TextView t = label(s, 13, Color.rgb(140, 200, 255));
-        t.setPadding(0, px(12), 0, px(4));
+    private TextView note(String s) {
+        TextView t = Kawaii.text(act, s, 11, Kawaii.PLUM_SOFT, false);
+        t.setPadding(px(4), 0, 0, px(4));
         return t;
     }
 
-    private Button smallButton(String text, View.OnClickListener l) {
-        Button b = new Button(act);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(13);
+    /** Filled candy button, a weighted cell of its row. */
+    private Button smallButton(String text, int color, View.OnClickListener l) {
+        return cell(Kawaii.pill(act, text, color), l);
+    }
+
+    /** Outlined white pill, a weighted cell of its row. */
+    private Button chip(String text, View.OnClickListener l) {
+        return cell(Kawaii.chip(act, text), l);
+    }
+
+    private Button cell(Button b, View.OnClickListener l) {
         if (l != null) b.setOnClickListener(l);
-        b.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.setMargins(px(3), px(3), px(3), px(3));
+        b.setLayoutParams(lp);
         return b;
     }
 
