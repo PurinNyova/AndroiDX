@@ -47,6 +47,56 @@ If a verify step fails, stop and say so — don't work around it.
 - Outside PRs get a code review before merge: no network, process-spawn or file-deletion code the user didn't ask for; a maintainer builds against the real DLLs and runs an emulator test.
 - Human hardware testing (Tab S7) is manual. Don't be surprised if the maintainer asks you to describe what you tested and where.
 
+## Other game versions
+
+The build kit targets **1.65 JAP (SDEZ)** only. The maintainer doesn't own any other version, so support for another one has to come from someone who does. **Never send game files, DLLs, decompiled code or IL listings**, not even privately. Tool output (version numbers, counts, member names, error messages, logs) is fine.
+
+There are two ways to help.
+
+### A. Port it yourself (best)
+
+Make a branch that builds and boots on your version, following the checks above, and open a draft PR. The places tied to 1.65 are:
+
+| Where | What is version-specific |
+|---|---|
+| `tools/ILPatcher/Program.cs` | every patch finds its spot in the game code and checks an exact count (`Expect(...)`); a different count stops the build |
+| `src/AMDaemonFake/AllnetClient.cs` | `GameId = "SDEZ"`, `GameVersion = "1.65"` (what the login server sees) |
+| `src/AMDaemonFake/AppImage.cs`, `Version.cs` | the version the game is told it runs (1.65.0); a mismatch makes the game reject profiles |
+| `src/AMDaemonFake/overrides.txt` + `Generated/` | the fake hardware interface, generated from the game's `AMDaemon.NET.dll` |
+| `src/PortRuntime` | 8 internal fields and methods looked up by name (touch sensors, `MeshButton`) |
+| `src/native` | the native functions the game imports |
+
+Keep 1.65 working. If the versions need different values, pick them from the detected version instead of replacing the 1.65 ones.
+
+### B. Send a compatibility report
+
+If you can't do the port, open an issue titled `Version report: <version> <region>` with the output of these steps. Run them from the repo root after the toolchain setup (README steps 1-2), with `$pkg` set to your `Package` folder. Each step runs only on your own copy and writes only to `work\`.
+
+1. **Version and engine.**
+   ```powershell
+   Get-Content "$pkg\*_Data\StreamingAssets\A000\DataConfig.xml"                   # game version
+   (Get-Item "$pkg\UnityPlayer.dll").VersionInfo.FileVersion                        # Unity version (1.65: 2018.4.7.x)
+   Select-String -Path "$pkg\segatools.ini" -Pattern '^gameId'                      # SDEZ = JAP, SDGA = international, ...
+   ```
+2. **The whole build.** Run it and attach the full log. It stops at the first step that doesn't fit; that's the useful part.
+   ```powershell
+   pwsh -File tools\build_all.ps1 -Package $pkg -Targets x86 *> work\build-report.log
+   ```
+   - `retarget data` fails with `unsupported SerializedFile version`: your version uses a newer Unity. This is a bigger job.
+   - `verify patches` or `patch game DLLs` fails with `...: expected N, found M`: the game code changed at that patch. Fixing it needs the game code, so it needs path A or a contributor who has the version.
+3. **Hardware interface differences.** Needs the AMDaemon fake built (`dotnet build src\AMDaemonFake\AMDaemonFake.csproj -c Release`).
+   ```powershell
+   $m = (Get-ChildItem $pkg -Directory -Filter *_Data).FullName + "\Managed"
+   dotnet run -c Release --project tools\ApiSkeletonGen -- --verify "$m\AMDaemon.NET.dll" src\AMDaemonFake\bin\Release\net472\AMDaemon.NET.dll "$m\Assembly-CSharp.dll"
+   ```
+4. **Native imports** (needs `upstream\maimai-linux` from README step 2):
+   ```powershell
+   uv run -q --with dnfile python tools\pinvoke_diff.py $pkg
+   ```
+5. **If it builds:** whether it boots on MuMu or a device, and a `logcat -s Unity CriAudio CriVideo` excerpt from the first error.
+
+A report shows how far your version is from 1.65 and whether it's worth porting. The actual patch work still needs someone with that version (path A), because fixing a patch means reading the game code.
+
 ## Reporting issues
 
 Open an issue with: what you did, what you expected, what happened, your device or emulator, the ABI/backend (Mono x86/ARMv7, IL2CPP ARM64), and the relevant `logcat` excerpt (tags `Unity`, `CriAudio`, `CriVideo`, `CriWare`). Crash reports also land in `Errorlog/` inside your data folder. Never attach game files to an issue.
