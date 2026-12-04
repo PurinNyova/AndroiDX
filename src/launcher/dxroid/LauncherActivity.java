@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dxroid;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,56 +42,93 @@ public class LauncherActivity extends Activity {
     static final String MARKER = "Sinmai_Data";
     static final String NET_INI = "network.ini";
     private LinearLayout list;
-    private TextView status;
+    private TextView status, accessInfo;
+    private Button access;
+    private ScrollView scroll;
     private EditText custom, server, accessCode, keychip;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(48, 96, 48, 48);
-        root.setBackgroundColor(Color.rgb(20, 20, 28));
+        FrameLayout root = new FrameLayout(this);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0xFFFFF2F8, 0xFFFFE0EE, 0xFFEFE3FF}));
+        root.addView(new Kawaii.Backdrop(this), new FrameLayout.LayoutParams(-1, -1));
 
-        TextView title = text("DXRoid: choose game data folder", 24);
-        root.addView(title);
-        status = text("", 14);
-        root.addView(status);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(px(20), px(30), px(20), px(30));
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(col);
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
-        Button access = new Button(this);
-        access.setText("Grant \"All files access\" (needed for folders outside the app)");
+        col.addView(header());
+        status = Kawaii.text(this, "", 13, Kawaii.RED, true);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(px(16), px(10), px(16), px(10));
+        status.setBackground(Kawaii.round(Color.WHITE, px(50), px(2), Kawaii.RED));
+        status.setVisibility(View.GONE);
+        col.addView(status, gap(16));
+
+        LinearLayout files = Kawaii.card(this);
+        files.addView(cardTitle("\u2661", "Storage"));
+        accessInfo = Kawaii.text(this, "", 13, Kawaii.PLUM_SOFT, true);
+        files.addView(accessInfo);
+        access = Kawaii.pill(this, "", Kawaii.LAVENDER);
         access.setOnClickListener(v -> requestAllFiles());
-        root.addView(access);
+        files.addView(access, gap(12));
+        col.addView(files, gap(16));
 
         // Online play: saved into <data folder>/network.ini on start. Empty server = offline.
         // Above the folder list because tapping a folder starts the game immediately.
         String[] net = readNet(new File(prefs().getString("root", ""), NET_INI));
-        root.addView(text("Online server (optional, empty = offline). ALL.Net + Aime host, e.g. 192.168.1.90", 14));
-        server = field(net[0], InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        root.addView(server);
-        root.addView(text("Access code (20 digits, the card the CARD button taps)", 14));
-        accessCode = field(net[1], InputType.TYPE_CLASS_NUMBER);
-        root.addView(accessCode);
-        root.addView(text("Keychip (optional, e.g. A69E-01A88888888; servers like AquaNet link it to your account)", 14));
-        keychip = field(net[2], InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        root.addView(keychip);
+        LinearLayout online = Kawaii.card(this);
+        online.addView(cardTitle("\u266A", "Online play"));
+        online.addView(hint("Optional. Leave the server empty to play offline."));
+        server = labeled(online, "Server", net[0], "ALL.Net + Aime host, e.g. 192.168.1.90",
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        accessCode = labeled(online, "Access code", net[1], "20 digits, the card CARD taps", InputType.TYPE_CLASS_NUMBER);
+        keychip = labeled(online, "Keychip (optional)", net[2], "e.g. A69E-01A88888888",
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        TextView chipHint = hint("Servers like AquaNet link the keychip to your account.");
+        chipHint.setPadding(px(4), px(6), 0, 0);
+        online.addView(chipHint);
+        col.addView(online, gap(16));
 
+        LinearLayout data = Kawaii.card(this);
+        data.addView(cardTitle("\u2605", "Game data"));
+        data.addView(hint("Tap a folder that has " + MARKER + " to start."));
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        root.addView(list);
+        data.addView(list);
+        custom = labeled(data, "Or type a path", prefs().getString("root", ""), "/storage/emulated/0/DXRoid",
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        col.addView(data, gap(16));
 
-        root.addView(text("Or type a path:", 14));
-        custom = new EditText(this);
-        custom.setTextColor(Color.WHITE);
-        custom.setSingleLine(true);
-        custom.setText(prefs().getString("root", ""));
-        root.addView(custom);
-        Button go = new Button(this);
-        go.setText("Start with this path");
+        Button go = Kawaii.pill(this, "Let's play!  \u266A", Kawaii.PINK);
+        go.setTextSize(18);
+        go.setTypeface(Kawaii.BLACK);
+        go.setMinHeight(px(58));
+        go.setMinimumHeight(px(58));
+        go.setElevation(px(8));
         go.setOnClickListener(v -> start(custom.getText().toString().trim()));
-        root.addView(go);
+        col.addView(go, gap(22));
+
+        TextView foot = Kawaii.text(this, "made with \u2661 for the circle", 11, Kawaii.PLUM_SOFT, false);
+        foot.setGravity(Gravity.CENTER);
+        col.addView(foot, gap(14));
 
         setContentView(root);
+
+        // Cards pop in one after another.
+        for (int i = 0; i < col.getChildCount(); i++) {
+            View v = col.getChildAt(i);
+            v.setAlpha(0f);
+            v.setTranslationY(px(32));
+            v.animate().alpha(1f).translationY(0).setStartDelay(70L * i).setDuration(450).setInterpolator(new OvershootInterpolator(1.3f));
+        }
     }
 
     @Override
@@ -91,22 +137,102 @@ public class LauncherActivity extends Activity {
         refresh();
     }
 
-    private TextView text(String s, int sp) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(Color.WHITE);
-        t.setPadding(0, 16, 0, 16);
+    private int px(float v) { return Kawaii.px(this, v); }
+
+    private LinearLayout.LayoutParams gap(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = px(topDp);
+        return lp;
+    }
+
+    private View header() {
+        LinearLayout h = new LinearLayout(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        Kawaii.Mark mark = new Kawaii.Mark(this, true);
+        mark.setElevation(px(8));
+        h.addView(mark, new LinearLayout.LayoutParams(px(76), px(76)));
+
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Kawaii.text(this, "DXRoid", 38, Kawaii.PINK_DEEP, false);
+        title.setTypeface(Kawaii.BLACK);
+        title.setIncludeFontPadding(false);
+        float w = title.getPaint().measureText("DXRoid");
+        title.getPaint().setShader(new LinearGradient(0, 0, w, 0, Kawaii.PINK, Kawaii.LAVENDER, Shader.TileMode.CLAMP));
+        words.addView(title);
+        TextView sub = Kawaii.text(this, "a rhythm cabinet in your pocket \u266A", 13, Kawaii.PLUM_SOFT, true);
+        words.addView(sub);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.leftMargin = px(16);
+        h.addView(words, lp);
+        return h;
+    }
+
+    private TextView cardTitle(String icon, String s) {
+        TextView t = Kawaii.heading(this, icon + "  " + s);
+        t.setPadding(0, 0, 0, px(4));
         return t;
     }
 
-    private EditText field(String value, int type) {
-        EditText e = new EditText(this);
-        e.setTextColor(Color.WHITE);
-        e.setSingleLine(true);
-        e.setInputType(type);
-        e.setText(value);
+    private TextView hint(String s) {
+        return Kawaii.text(this, s, 12, Kawaii.PLUM_SOFT, false);
+    }
+
+    private EditText labeled(LinearLayout parent, String label, String value, String hint, int type) {
+        TextView l = Kawaii.text(this, label, 12, Kawaii.PINK_DEEP, true);
+        l.setPadding(px(6), px(14), 0, px(6));
+        parent.addView(l);
+        EditText e = Kawaii.field(this, value, hint, type);
+        parent.addView(e);
         return e;
+    }
+
+    /** Shows a problem in the bubble under the title, scrolls up to it and gives it a little shake. */
+    private void say(String msg) {
+        status.setText(msg);
+        status.setVisibility(View.VISIBLE);
+        scroll.smoothScrollTo(0, 0);
+        ObjectAnimator.ofFloat(status, View.TRANSLATION_X, 0, px(10), -px(8), px(6), -px(3), 0).setDuration(420).start();
+    }
+
+    private View folderRow(String path, boolean ok) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(px(12), px(10), px(12), px(10));
+        float rad = px(20);
+        int s = Math.max(1, px(1.5f));
+        r.setBackground(Kawaii.states(Kawaii.round(Kawaii.PINK_PALE, rad, s, Kawaii.PINK),
+            Kawaii.round(0xB3FFF7FB, rad, s, 0x55E6CCD9), Kawaii.round(0xFFFFF7FB, rad, s, Kawaii.PINK_SOFT)));
+        r.setStateListAnimator(Kawaii.squish());
+
+        TextView dot = Kawaii.text(this, ok ? "\u266A" : "?", 16, Color.WHITE, true);
+        dot.setGravity(Gravity.CENTER);
+        dot.setBackground(Kawaii.oval(ok ? Kawaii.MINT : 0xFFE6CCD9));
+        r.addView(dot, new LinearLayout.LayoutParams(px(36), px(36)));
+
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(Kawaii.text(this, ok ? "Game data found!" : "Nothing here yet", 14, ok ? Kawaii.PLUM : Kawaii.PLUM_SOFT, true));
+        TextView p = Kawaii.text(this, path, 11, Kawaii.PLUM_SOFT, false);
+        p.setSingleLine(true);
+        p.setEllipsize(TextUtils.TruncateAt.START);
+        t.addView(p);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.leftMargin = px(12);
+        lp.rightMargin = px(8);
+        r.addView(t, lp);
+
+        if (ok) {
+            TextView play = Kawaii.text(this, "PLAY", 12, Color.WHITE, false);
+            play.setTypeface(Kawaii.BLACK);
+            play.setPadding(px(14), px(6), px(14), px(6));
+            play.setBackground(Kawaii.glossy(Kawaii.PINK, px(50)));
+            r.addView(play);
+        }
+        r.setOnClickListener(v -> start(path));
+        r.setEnabled(ok);
+        r.setAlpha(ok ? 1f : 0.65f);
+        return r;
     }
 
     // network.ini keys the start screen edits, in field order.
@@ -175,49 +301,48 @@ public class LauncherActivity extends Activity {
     }
 
     private void refresh() {
-        status.setText(allFiles() ? "All files access: granted" : "All files access: NOT granted (only app folders are readable)");
+        boolean granted = allFiles();
+        status.setVisibility(View.GONE);
+        accessInfo.setText(granted ? "All files access is on \u2661 every folder is readable."
+            : "All files access is off, so only the app's own folders are readable.");
+        accessInfo.setTextColor(granted ? Kawaii.MINT : Kawaii.PEACH);
+        access.setText(granted ? "Granted  \u2713" : "Grant All files access");
+        access.setEnabled(!granted);
         list.removeAllViews();
-        list.addView(text("Detected folders (tap to start):", 14));
         for (String c : candidates()) {
-            boolean ok = new File(c, MARKER).isDirectory();
-            Button btn = new Button(this);
-            btn.setGravity(Gravity.START);
-            btn.setAllCaps(false);
-            btn.setText((ok ? "[found] " : "[empty] ") + c);
-            btn.setEnabled(ok);
-            btn.setOnClickListener(v -> start(c));
-            list.addView(btn);
+            View row = folderRow(c, new File(c, MARKER).isDirectory());
+            list.addView(row, gap(10));
         }
     }
 
     private void start(String path) {
         if (path.isEmpty() || !new File(path, MARKER).isDirectory()) {
-            status.setText("No " + MARKER + " folder in: " + path + (allFiles() ? "" : " (grant All files access?)"));
+            say("No " + MARKER + " folder in: " + path + (allFiles() ? "" : " (grant All files access?)"));
             return;
         }
         String host = server.getText().toString().trim();
         String code = accessCode.getText().toString().trim();
         if (!code.isEmpty() && !code.matches("[0-9]{20}")) {
-            status.setText("Access code must be exactly 20 digits (or empty)");
+            say("Access code must be exactly 20 digits (or empty)");
             return;
         }
         String chip = keychip.getText().toString().trim().toUpperCase(Locale.ROOT);
         // Servers match the first 11 characters (segatools' short serial); AquaNet shows 15 as XXXX-XXXXXXXXXXX.
         if (!chip.isEmpty() && !chip.replace("-", "").matches("[A-Z0-9]{11,15}")) {
-            status.setText("Keychip must be 11-15 letters/digits, e.g. A69E-01A88888888 (or empty)");
+            say("Keychip must be 11-15 letters/digits, e.g. A69E-01A88888888 (or empty)");
             return;
         }
         prefs().edit().putString("root", path).apply();
         try (FileOutputStream f = new FileOutputStream(new File(getFilesDir(), "data_root.txt"))) {
             f.write(path.getBytes("UTF-8"));
         } catch (Exception e) {
-            status.setText("Cannot save choice: " + e);
+            say("Cannot save choice: " + e);
             return;
         }
         try {
             writeNet(new File(path, NET_INI), host, code, chip);
         } catch (Exception e) {
-            status.setText("Cannot save " + NET_INI + ": " + e);
+            say("Cannot save " + NET_INI + ": " + e);
             return;
         }
         startActivity(new Intent(this, GameActivity.class));
