@@ -23,7 +23,7 @@ This gets the original managed DLLs of a Unity arcade game running against **you
 | Video (movies / backgrounds) | ✅ | ✅ | ✅ | original USM files, VP9 decoded by Android MediaCodec |
 | Performance (boot / load times) | Great | Slow | Great | Mono JIT on 32-bit ARMv7 is the bottleneck on the Tab S7; use the IL2CPP build there |
 | Mods (MelonLoader + AquaMai) | ✅ | ❔ | ❌ | Mono only; the mod stack is not deployed on the Tab S7 yet |
-| Network (AquaDX / WorldLink) | 🟡 | ❔ | ❔ | ALL.Net login, title server and card login work against a self-hosted AquaDX (see "Online play"); WorldLink not started |
+| Network (AquaDX / WorldLink) | ✅ | ✅ | ✅ | ALL.Net login, title server and card login work against AquaDX/AquaNet (see "Online play"); WorldLink not started |
 | Saved records (backup) | ⏳ | ⏳ | ⏳ | |
 
 IL2CPP ARM64 is an ARM64-only build, so it does not run on the x86 emulator; mods do not run in it.
